@@ -93,7 +93,7 @@
         <label style="margin:0" class="row"><input type="checkbox" id="inviteOnly"> Invite only</label>
         <button id="newInvite">New invite</button></div>
       <p class="small">While invite only is on, new people need a code to create an account. Existing users are not affected.</p>
-      <div class="scroll"><table><thead><tr><th>Code</th><th>Plan</th><th>Used</th><th>Expires</th><th>Note</th><th></th></tr></thead>
+      <div class="scroll"><table><thead><tr><th>Code</th><th>Plan</th><th>Used</th><th>Expires</th><th>Sent to</th><th>Note</th><th></th></tr></thead>
         <tbody id="invites"></tbody></table></div>
     </section>
 
@@ -134,6 +134,7 @@
 <dialog id="inviteDlg"><form method="dialog">
   <h2>New invite</h2>
   <label>Code</label><input id="invCode" style="width:100%">
+  <label>Email (optional: we email them the code and download link)</label><input id="invEmail" type="email" placeholder="name@example.com" style="width:100%" autocomplete="off">
   <label>Plan they get</label><select id="invPlan"><option value="beta">Beta</option><option value="free">Free</option><option value="paid">Paid</option></select>
   <label>How many people can use it</label><input id="invUses" type="number" min="1" value="1">
   <label>Expires (optional)</label><input id="invExp" type="date">
@@ -296,9 +297,12 @@ $("exportCsv").onclick = () => {
 // Invites
 function renderInvites(){
   $("invites").innerHTML = invites.map(i => `<tr><td><b>${esc(i.code)}</b></td><td><span class="pill ${i.plan}">${i.plan}</span></td>
-    <td>${i.uses} / ${i.max_uses}</td><td>${i.expires_at ? fmtDate(i.expires_at) : "–"}</td><td>${esc(i.note||"")}</td>
-    <td class="row"><button class="ghost" data-copy="${esc(i.code)}">Copy message</button><button class="danger" data-del="${esc(i.code)}">Delete</button></td></tr>`).join("")
-    || `<tr><td colspan="6" class="muted">No invites yet.</td></tr>`;
+    <td>${i.uses} / ${i.max_uses}</td><td>${i.expires_at ? fmtDate(i.expires_at) : "–"}</td><td>${i.email ? esc(i.email) + "<br><span class=\"small " + (i.send_error ? "" : "muted") + "\">" + (i.send_error ? "Not sent: " + esc(i.send_error) : i.sent_at ? "Sent " + fmtDate(i.sent_at) : "Not sent yet") + "</span>" : "–"}</td><td>${esc(i.note||"")}</td>
+    <td class="row">${i.email ? `<button class="ghost" data-send="${esc(i.code)}">${i.sent_at ? "Resend" : "Email it"}</button>` : ""}<button class="ghost" data-copy="${esc(i.code)}">Copy message</button><button class="danger" data-del="${esc(i.code)}">Delete</button></td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">No invites yet.</td></tr>`;
+  $("invites").querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
+    b.disabled = true; await sendInvite(b.dataset.send); b.disabled = false;
+  });
   $("invites").querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
     const link = releases.length ? ` Download the Android app: ${apkLink(LATEST_APK)} (allow installs from your browser when asked).` : "";
     const msg = `You're invited to the Crew Challenge beta.${link} Open the app, sign in with your email and enter invite code ${b.dataset.copy}.`;
@@ -312,17 +316,29 @@ function renderInvites(){
 }
 $("newInvite").onclick = () => {
   const r = () => Math.random().toString(36).slice(2,6).toUpperCase();
-  $("invCode").value = "SW-" + r(); $("invUses").value = 1; $("invExp").value = ""; $("invNote").value = ""; $("invPlan").value = "beta";
+  $("invCode").value = "SW-" + r(); $("invEmail").value = ""; $("invUses").value = 1; $("invExp").value = ""; $("invNote").value = ""; $("invPlan").value = "beta";
   $("inviteDlg").showModal();
 };
 $("inviteDlg").addEventListener("close", async () => {
   if($("inviteDlg").returnValue !== "create") return;
-  const exp = $("invExp").value;
-  const { error } = await sb.from("invites").insert({ code:$("invCode").value.trim().toUpperCase(), plan:$("invPlan").value,
+  const exp = $("invExp").value, code = $("invCode").value.trim().toUpperCase(), email = $("invEmail").value.trim().toLowerCase();
+  if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("That email address doesn't look right; invite not created.");
+  const { error } = await sb.from("invites").insert({ code, email: email || null, plan:$("invPlan").value,
     max_uses: Math.max(1, +$("invUses").value || 1), expires_at: exp ? new Date(exp+"T23:59:59").toISOString() : null,
     note:$("invNote").value.trim() || null, created_by: me.id });
-  error ? toast(error.message.includes("check") ? "Codes use A–Z, 0–9 and dashes, 4–32 characters." : error.message) : (toast("Invite created"), loadAll());
+  if(error) return toast(error.message.includes("check") ? "Codes use A–Z, 0–9 and dashes, 4–32 characters." : error.message);
+  if(email) await sendInvite(code); else { toast("Invite created"); loadAll(); }
 });
+async function sendInvite(code){
+  toast("Sending the invite email…");
+  const { data, error } = await sb.functions.invoke("send-invite", { body: { code } });
+  let msg = data && data.ok ? `Invite emailed to ${data.to}` : null;
+  if(!msg){
+    msg = "Invite saved, but the email wasn't sent";
+    try { const b = error && error.context ? await error.context.json() : data; if(b && b.error) msg += ": " + b.error; } catch {}
+  }
+  toast(msg); loadAll();
+}
 $("inviteOnly").onchange = async e => {
   const { error } = await sb.rpc("admin_set_invite_only", { p_on:e.target.checked });
   error ? (toast(error.message), e.target.checked = !e.target.checked) : toast(e.target.checked ? "Invite only is on" : "Anyone can sign up now");
