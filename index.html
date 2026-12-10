@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Crew Challenge admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root { --bg:#000; --card:#1c1c1e; --fill:#2c2c2e; --line:#3a3a3c; --text:#f2f2f7; --t2:#aeaeb2; --t3:#8e8e93;
+          --green:#34c759; --amber:#f0a32f; --red:#ff6961; --radius:14px; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:28px; margin:0; } h2 { font-size:18px; margin:0 0 12px; }
+  .muted { color:var(--t2); } .small { font-size:12px; color:var(--t3); }
+  .card { background:var(--card); border-radius:var(--radius); padding:16px; margin-top:16px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .spacer { flex:1; }
+  input, select, textarea { background:var(--fill); color:var(--text); border:1px solid var(--line); border-radius:10px;
+                            padding:8px 10px; font:inherit; }
+  button { background:var(--text); color:#000; border:0; border-radius:999px; padding:8px 16px; font:600 14px inherit; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.danger { background:transparent; color:var(--red); border:1px solid #5a2a2a; }
+  button:disabled { opacity:.4; cursor:default; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-top:16px; }
+  .stat { background:var(--card); border-radius:var(--radius); padding:12px 14px; }
+  .stat b { display:block; font-size:24px; }
+  .tabs button { background:var(--fill); color:var(--t2); }
+  .tabs button.on { background:var(--text); color:#000; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; color:var(--t3); font-weight:600; font-size:12px; text-transform:uppercase; padding:8px 6px; border-bottom:1px solid var(--line); }
+  td { padding:8px 6px; border-bottom:1px solid var(--fill); vertical-align:top; }
+  .scroll { overflow-x:auto; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .beta { background:#3550b8; } .free { background:var(--fill); color:var(--t2); } .paid { background:#2f7d4f; } .admin { background:#7a4fb8; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--text); color:#000;
+           padding:10px 16px; border-radius:999px; font-weight:600; display:none; }
+  .err { color:var(--red); }
+  .hidden { display:none !important; }
+  dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); max-width:460px; width:92%; }
+  dialog::backdrop { background:rgba(0,0,0,.7); }
+  label { display:block; font-size:12px; color:var(--t3); margin:10px 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1>Crew Challenge admin</h1><span class="spacer"></span><span id="who" class="small"></span>
+    <button id="signout" class="ghost hidden">Sign out</button></div>
+
+  <!-- 1. Project settings (first run only, saved in this browser) -->
+  <section id="setup" class="card hidden">
+    <h2>Connect to Supabase</h2>
+    <p class="muted">Paste the Project URL and the publishable key (sb_publishable_…) from Supabase › Project Settings › API keys.
+      The publishable key is safe in a web page: the database rules decide what it can do. Never paste the secret key (sb_secret_…) here.</p>
+    <label>Project URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co" style="width:100%">
+    <label>Publishable key</label><input id="cfgKey" placeholder="sb_publishable_..." style="width:100%">
+    <p><button id="saveCfg">Save</button> <span id="cfgErr" class="err"></span></p>
+  </section>
+
+  <!-- 2. Sign in with an email code -->
+  <section id="login" class="card hidden">
+    <h2>Sign in</h2>
+    <p class="muted">Admins only. You'll get a 6-digit code by email.</p>
+    <div class="row"><input id="email" type="email" placeholder="you@example.com" style="min-width:260px">
+      <button id="sendCode">Send code</button></div>
+    <div id="codeRow" class="row hidden" style="margin-top:10px">
+      <input id="code" inputmode="numeric" maxlength="10" placeholder="Code from the email"><button id="verify">Sign in</button></div>
+    <p id="loginErr" class="err"></p>
+    <p class="small"><a href="#" id="resetCfg" style="color:var(--t3)">Change Supabase project</a></p>
+  </section>
+
+  <section id="notAdmin" class="card hidden"><h2>Not an admin</h2>
+    <p class="muted">This account can't open the admin page. The first account created in the project is the admin.</p></section>
+
+  <!-- 3. Dashboard -->
+  <div id="app" class="hidden">
+    <div class="stats" id="stats"></div>
+
+    <section class="card">
+      <div class="row"><h2 style="margin:0">Users</h2><span class="spacer"></span>
+        <div class="tabs row" id="planTabs"></div>
+        <input id="search" placeholder="Search email or name">
+        <button class="ghost" id="exportCsv">Export CSV</button></div>
+      <div class="scroll" style="margin-top:12px"><table>
+        <thead><tr><th>User</th><th>Plan</th><th>Paid until</th><th>App</th><th>Last seen</th><th>Training</th><th></th></tr></thead>
+        <tbody id="users"></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2 style="margin:0">Invites</h2><span class="spacer"></span>
+        <label style="margin:0" class="row"><input type="checkbox" id="inviteOnly"> Invite only</label>
+        <button id="newInvite">New invite</button></div>
+      <p class="small">While invite only is on, new people need a code to create an account. Existing users are not affected.</p>
+      <div class="scroll"><table><thead><tr><th>Code</th><th>Plan</th><th>Used</th><th>Expires</th><th>Note</th><th></th></tr></thead>
+        <tbody id="invites"></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2 style="margin:0">Shared training data</h2><span class="spacer"></span>
+        <select id="exFilter"><option value="">All exercises</option></select>
+        <select id="userFilter"><option value="">All users</option></select>
+        <button class="ghost" id="zipBtn">Download shown as zip</button></div>
+      <p class="small">Set recordings from testers who switched on “Share training data”. Each file is one set at 50 Hz with the reps they logged.</p>
+      <div class="scroll"><table><thead><tr><th>When</th><th>User</th><th>Exercise</th><th>Logged</th><th>Watch</th><th>Size</th><th></th></tr></thead>
+        <tbody id="uploads"></tbody></table></div>
+      <p id="uploadsMore" class="small"></p>
+    </section>
+  </div>
+</main>
+
+<dialog id="userDlg"><form method="dialog" id="userForm">
+  <h2 id="dlgTitle">User</h2>
+  <label>Plan</label><select id="dlgPlan"><option value="beta">Beta (all features, free during beta)</option>
+    <option value="free">Free (ads)</option><option value="paid">Paid (Pro)</option></select>
+  <label>Paid until (blank = no end date)</label><input type="date" id="dlgUntil">
+  <label>Role</label><select id="dlgRole"><option value="user">User</option><option value="admin">Admin</option></select>
+  <label>Note (only admins see this)</label><textarea id="dlgNote" rows="2" style="width:100%"></textarea>
+  <p class="row"><button value="save" id="dlgSave">Save</button><button value="cancel" class="ghost" formnovalidate>Cancel</button>
+    <span class="spacer"></span><button value="delete" class="danger" id="dlgDelete" type="button">Delete account</button></p>
+</form></dialog>
+
+<dialog id="inviteDlg"><form method="dialog">
+  <h2>New invite</h2>
+  <label>Code</label><input id="invCode" style="width:100%">
+  <label>Plan they get</label><select id="invPlan"><option value="beta">Beta</option><option value="free">Free</option><option value="paid">Paid</option></select>
+  <label>How many people can use it</label><input id="invUses" type="number" min="1" value="1">
+  <label>Expires (optional)</label><input id="invExp" type="date">
+  <label>Note (who it's for)</label><input id="invNote" style="width:100%">
+  <p class="row"><button value="create" id="invCreate">Create</button><button value="cancel" class="ghost">Cancel</button></p>
+</form></dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// Fill these in to skip the setup box, or leave blank and paste them on first run.
+const PROJECT_URL = "https://kurgrjptxfsfcydibgkb.supabase.co";
+const ANON_KEY = "sb_publishable_btaAT6JCrTUkzbZxwA_Hxw_81ald3Q3"; // publishable key: safe in a page
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = { get(k){ try { return localStorage.getItem(k) } catch { return null } }, set(k,v){ try { localStorage.setItem(k,v) } catch {} },
+                del(k){ try { localStorage.removeItem(k) } catch {} } };
+const show = (id, on=true) => $(id).classList.toggle("hidden", !on);
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none", 2600); }
+const fmtDate = d => d ? new Date(d).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"}) : "–";
+const ago = d => { if(!d) return "never"; const s=(Date.now()-new Date(d))/1000;
+  return s<3600 ? Math.max(1,Math.round(s/60))+" min ago" : s<86400 ? Math.round(s/3600)+" h ago" : Math.round(s/86400)+" d ago"; };
+const kb = b => b==null ? "–" : (b/1024).toFixed(0)+" KB";
+
+let sb, me, users=[], invites=[], uploads=[], planTab="all";
+
+function start(){
+  const url = PROJECT_URL || store.get("sw.url"), key = ANON_KEY || store.get("sw.key");
+  if(!url || !key){ show("setup"); return; }
+  sb = supabase.createClient(url, key, { auth: { persistSession:true, storageKey:"sw.admin" } });
+  sb.auth.getSession().then(({data}) => data.session ? enter() : show("login"));
+}
+
+$("saveCfg").onclick = () => {
+  const url=$("cfgUrl").value.trim().replace(/\/$/,""), key=$("cfgKey").value.trim();
+  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) return $("cfgErr").textContent="That doesn't look like a Supabase project URL.";
+  if(key.length < 40) return $("cfgErr").textContent="That key looks too short.";
+  if(key.startsWith("sb_secret_")) return $("cfgErr").textContent="That's the secret key. Use the publishable key.";
+  try { if(JSON.parse(atob(key.split(".")[1])).role === "service_role") return $("cfgErr").textContent="That's the service_role key. Use the publishable key."; } catch {}
+  store.set("sw.url", url); store.set("sw.key", key); show("setup", false); start();
+};
+$("resetCfg").onclick = e => { e.preventDefault(); store.del("sw.url"); store.del("sw.key"); location.reload(); };
+
+$("sendCode").onclick = async () => {
+  $("loginErr").textContent="";
+  const { error } = await sb.auth.signInWithOtp({ email:$("email").value.trim(), options:{ shouldCreateUser:false } });
+  if(error) return $("loginErr").textContent = error.message.includes("Signups not allowed") ? "No account with that email." : error.message;
+  show("codeRow"); $("code").focus(); toast("Code sent");
+};
+$("verify").onclick = async () => {
+  const { error } = await sb.auth.verifyOtp({ email:$("email").value.trim(), token:$("code").value.trim(), type:"email" });
+  if(error) return $("loginErr").textContent = error.message;
+  enter();
+};
+$("signout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+async function enter(){
+  show("login", false);
+  const { data:{ user } } = await sb.auth.getUser();
+  const { data:prof } = await sb.from("profiles").select("*").eq("id", user.id).single();
+  $("who").textContent = user.email; show("signout");
+  if(!prof || prof.role !== "admin"){ show("notAdmin"); return; }
+  me = prof; show("app"); await loadAll();
+}
+
+async function loadAll(){
+  const [u, i, s, up] = await Promise.all([
+    sb.from("profiles").select("*").order("created_at", { ascending:false }),
+    sb.from("invites").select("*").order("created_at", { ascending:false }),
+    sb.from("app_settings").select("*").single(),
+    sb.from("training_uploads").select("*").order("created_at", { ascending:false }).limit(1000),
+  ]);
+  for(const r of [u,i,s,up]) if(r.error){ toast(r.error.message); console.error(r.error); }
+  users = u.data || []; invites = i.data || []; uploads = up.data || [];
+  $("inviteOnly").checked = !!s.data?.invite_only;
+  renderStats(); renderUsers(); renderInvites(); renderUploads();
+}
+
+function renderStats(){
+  const week = Date.now() - 7*86400e3, n = p => users.filter(p).length;
+  const items = [["Users", users.length], ["Beta", n(u=>u.plan==="beta")], ["Free", n(u=>u.plan==="free")], ["Paid", n(u=>u.plan==="paid")],
+    ["Active 7 days", n(u=>u.last_seen_at && new Date(u.last_seen_at) > week)], ["Sharing training", n(u=>u.share_training)],
+    ["Recordings", uploads.length + (uploads.length===1000 ? "+" : "")]];
+  $("stats").innerHTML = items.map(([l,v]) => `<div class="stat"><span class="small">${l}</span><b>${v}</b></div>`).join("");
+}
+
+function renderUsers(){
+  const tabs = [["all","All"],["beta","Beta"],["free","Free"],["paid","Paid"],["admin","Admins"]];
+  $("planTabs").innerHTML = tabs.map(([k,l]) => `<button data-k="${k}" class="${planTab===k?"on":""}">${l}</button>`).join("");
+  $("planTabs").querySelectorAll("button").forEach(b => b.onclick = () => { planTab=b.dataset.k; renderUsers(); });
+  const q = $("search").value.trim().toLowerCase();
+  const count = {}; uploads.forEach(x => count[x.user_id] = (count[x.user_id]||0)+1);
+  const rows = users.filter(u => (planTab==="all" || (planTab==="admin" ? u.role==="admin" : u.plan===planTab))
+    && (!q || (u.email+" "+(u.display_name||"")).toLowerCase().includes(q)));
+  $("users").innerHTML = rows.map(u => `<tr>
+    <td><b>${esc(u.display_name || u.email.split("@")[0])}</b>${u.role==="admin" ? ' <span class="pill admin">admin</span>':""}
+      <div class="small">${esc(u.email)} · joined ${fmtDate(u.created_at)}${u.invite_code ? " · "+esc(u.invite_code):""}</div>
+      ${u.admin_note ? `<div class="small">📝 ${esc(u.admin_note)}</div>`:""}</td>
+    <td><span class="pill ${u.plan}">${u.plan}</span></td>
+    <td>${u.paid_until ? fmtDate(u.paid_until) : "–"}</td>
+    <td>${esc(u.platform||"–")} ${esc(u.app_version||"")}</td>
+    <td>${ago(u.last_seen_at)}</td>
+    <td>${u.share_training ? `On · ${count[u.id]||0} sets` : '<span class="small">Off</span>'}</td>
+    <td><button class="ghost" data-id="${u.id}">Edit</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No users here.</td></tr>`;
+  $("users").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => editUser(users.find(u => u.id===b.dataset.id)));
+}
+$("search").oninput = renderUsers;
+
+let editing;
+function editUser(u){
+  editing = u; $("dlgTitle").textContent = u.email;
+  $("dlgPlan").value = u.plan; $("dlgRole").value = u.role; $("dlgNote").value = u.admin_note || "";
+  $("dlgUntil").value = u.paid_until ? u.paid_until.slice(0,10) : "";
+  $("dlgDelete").disabled = u.id === me.id; $("dlgRole").disabled = u.id === me.id;
+  $("userDlg").showModal();
+}
+$("userDlg").addEventListener("close", async () => {
+  if($("userDlg").returnValue !== "save" || !editing) return;
+  const until = $("dlgUntil").value;
+  const { error } = await sb.rpc("admin_update_user", { p_user:editing.id, p_plan:$("dlgPlan").value,
+    p_role: editing.id===me.id ? null : $("dlgRole").value, p_paid_until: until ? new Date(until+"T23:59:59").toISOString() : null,
+    p_clear_paid_until: !until, p_note:$("dlgNote").value });
+  if(error) return toast(error.message);
+  toast("Saved"); loadAll();
+});
+$("dlgDelete").onclick = async () => {
+  const u = editing;
+  if(!confirm(`Delete ${u.email}? This removes their account, profile and shared recordings. It can't be undone.`)) return;
+  const files = uploads.filter(x => x.user_id===u.id).map(x => x.path);
+  if(files.length){ const { error } = await sb.storage.from("training").remove(files); if(error) return toast("Couldn't delete files: "+error.message); }
+  const { error } = await sb.rpc("admin_delete_user", { p_user:u.id });
+  if(error) return toast(error.message);
+  $("userDlg").close(); toast("Account deleted"); loadAll();
+};
+
+$("exportCsv").onclick = () => {
+  const cols = ["email","display_name","plan","paid_until","role","platform","app_version","created_at","last_seen_at","share_training","invite_code"];
+  const csv = [cols.join(",")].concat(users.map(u => cols.map(c => `"${String(u[c] ?? "").replace(/"/g,'""')}"`).join(","))).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = `crewchallenge-users-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+};
+
+// Invites
+function renderInvites(){
+  $("invites").innerHTML = invites.map(i => `<tr><td><b>${esc(i.code)}</b></td><td><span class="pill ${i.plan}">${i.plan}</span></td>
+    <td>${i.uses} / ${i.max_uses}</td><td>${i.expires_at ? fmtDate(i.expires_at) : "–"}</td><td>${esc(i.note||"")}</td>
+    <td class="row"><button class="ghost" data-copy="${esc(i.code)}">Copy message</button><button class="danger" data-del="${esc(i.code)}">Delete</button></td></tr>`).join("")
+    || `<tr><td colspan="6" class="muted">No invites yet.</td></tr>`;
+  $("invites").querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    const msg = `You're invited to the Crew Challenge beta. Install the app, sign in with your email and enter invite code ${b.dataset.copy}.`;
+    try { await navigator.clipboard.writeText(msg); toast("Message copied"); } catch { prompt("Copy this:", msg); }
+  });
+  $("invites").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if(!confirm(`Delete invite ${b.dataset.del}? People who already joined keep their accounts.`)) return;
+    const { error } = await sb.from("invites").delete().eq("code", b.dataset.del);
+    error ? toast(error.message) : (toast("Invite deleted"), loadAll());
+  });
+}
+$("newInvite").onclick = () => {
+  const r = () => Math.random().toString(36).slice(2,6).toUpperCase();
+  $("invCode").value = "SW-" + r(); $("invUses").value = 1; $("invExp").value = ""; $("invNote").value = ""; $("invPlan").value = "beta";
+  $("inviteDlg").showModal();
+};
+$("inviteDlg").addEventListener("close", async () => {
+  if($("inviteDlg").returnValue !== "create") return;
+  const exp = $("invExp").value;
+  const { error } = await sb.from("invites").insert({ code:$("invCode").value.trim().toUpperCase(), plan:$("invPlan").value,
+    max_uses: Math.max(1, +$("invUses").value || 1), expires_at: exp ? new Date(exp+"T23:59:59").toISOString() : null,
+    note:$("invNote").value.trim() || null, created_by: me.id });
+  error ? toast(error.message.includes("check") ? "Codes use A–Z, 0–9 and dashes, 4–32 characters." : error.message) : (toast("Invite created"), loadAll());
+});
+$("inviteOnly").onchange = async e => {
+  const { error } = await sb.rpc("admin_set_invite_only", { p_on:e.target.checked });
+  error ? (toast(error.message), e.target.checked = !e.target.checked) : toast(e.target.checked ? "Invite only is on" : "Anyone can sign up now");
+};
+
+// Training data
+function shownUploads(){
+  const ex = $("exFilter").value, uid = $("userFilter").value;
+  return uploads.filter(x => (!ex || x.exercise_id===ex) && (!uid || x.user_id===uid));
+}
+function renderUploads(){
+  const byId = Object.fromEntries(users.map(u => [u.id, u]));
+  const keepEx = $("exFilter").value, keepU = $("userFilter").value;
+  const exs = [...new Map(uploads.map(x => [x.exercise_id, x.exercise_name || x.exercise_id])).entries()].filter(([k]) => k).sort((a,b)=>a[1].localeCompare(b[1]));
+  $("exFilter").innerHTML = `<option value="">All exercises</option>` + exs.map(([k,v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  const us = [...new Set(uploads.map(x => x.user_id))];
+  $("userFilter").innerHTML = `<option value="">All users</option>` + us.map(id => `<option value="${id}">${esc(byId[id]?.email || id)}</option>`).join("");
+  $("exFilter").value = keepEx; $("userFilter").value = keepU;
+  const rows = shownUploads();
+  $("uploads").innerHTML = rows.slice(0, 300).map(x => `<tr><td>${fmtDate(x.recorded_at || x.created_at)}</td>
+    <td>${esc(byId[x.user_id]?.display_name || byId[x.user_id]?.email || "–")}</td><td>${esc(x.exercise_name || x.exercise_id || "–")}</td>
+    <td>${x.reps ?? "–"}</td><td>${x.counted ?? "–"}${x.reps!=null && x.counted!=null && x.reps!==x.counted ? ` <span class="small">(${x.counted-x.reps>0?"+":""}${x.counted-x.reps})</span>`:""}</td>
+    <td>${kb(x.bytes)}</td><td><button class="ghost" data-path="${esc(x.path)}">Download</button></td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">No shared recordings yet.</td></tr>`;
+  $("uploadsMore").textContent = rows.length > 300 ? `Showing 300 of ${rows.length}. The zip includes all of them.` : "";
+  $("uploads").querySelectorAll("[data-path]").forEach(b => b.onclick = async () => {
+    const { data, error } = await sb.storage.from("training").createSignedUrl(b.dataset.path, 120, { download:true });
+    error ? toast(error.message) : (location.href = data.signedUrl);
+  });
+}
+$("exFilter").onchange = renderUploads; $("userFilter").onchange = renderUploads;
+$("zipBtn").onclick = async () => {
+  const rows = shownUploads(); if(!rows.length) return toast("Nothing to download");
+  $("zipBtn").disabled = true; const zip = new JSZip(); let done = 0;
+  const index = ["file,user_id,exercise_id,exercise_name,reps,counted,recorded_at,platform,app_version"];
+  for(const x of rows){
+    const { data, error } = await sb.storage.from("training").download(x.path);
+    if(!error){ zip.file(x.path, data); index.push([x.path, x.user_id, x.exercise_id, `"${(x.exercise_name||"").replace(/"/g,'""')}"`, x.reps, x.counted, x.recorded_at, x.platform, x.app_version].join(",")); }
+    $("zipBtn").textContent = `Downloading ${++done}/${rows.length}…`;
+  }
+  zip.file("index.csv", index.join("\n"));
+  const blob = await zip.generateAsync({ type:"blob" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `crewchallenge-training-${new Date().toISOString().slice(0,10)}.zip`; a.click();
+  $("zipBtn").disabled = false; $("zipBtn").textContent = "Download shown as zip";
+};
+
+start();
+</script>
+</body>
+</html>
