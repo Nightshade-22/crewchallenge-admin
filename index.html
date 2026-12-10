@@ -227,7 +227,8 @@ function renderUsers(){
     <td>${u.paid_until ? fmtDate(u.paid_until) : "–"}</td>
     <td>${esc(u.platform||"–")} ${esc(u.app_version||"")}</td>
     <td>${ago(u.last_seen_at)}</td>
-    <td>${u.share_training ? `On · ${count[u.id]||0} sets` : '<span class="small">Off</span>'}</td>
+    <td>${u.share_training ? `On · ${count[u.id]||0} sets` : '<span class="small">Off</span>'}
+      <div class="small">${u.consent_at ? `Agreed ${fmtDate(u.consent_at)} (${esc(u.consent_version)})` : "Not agreed yet"}${u.left_beta_at ? ` · left beta ${fmtDate(u.left_beta_at)}` : ""}</div></td>
     <td><button class="ghost" data-id="${u.id}">Edit</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No users here.</td></tr>`;
   $("users").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => editUser(users.find(u => u.id===b.dataset.id)));
 }
@@ -261,7 +262,7 @@ $("dlgDelete").onclick = async () => {
 };
 
 $("exportCsv").onclick = () => {
-  const cols = ["email","display_name","plan","paid_until","role","platform","app_version","created_at","last_seen_at","share_training","invite_code"];
+  const cols = ["email","display_name","plan","paid_until","role","platform","app_version","created_at","last_seen_at","share_training","consent_version","consent_at","left_beta_at","invite_code"];
   const csv = [cols.join(",")].concat(users.map(u => cols.map(c => `"${String(u[c] ?? "").replace(/"/g,'""')}"`).join(","))).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
   a.download = `crewchallenge-users-${new Date().toISOString().slice(0,10)}.csv`; a.click();
