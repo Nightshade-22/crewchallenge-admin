@@ -98,6 +98,16 @@
     </section>
 
     <section class="card">
+      <div class="row"><h2 style="margin:0">Releases</h2><span class="spacer"></span>
+        <button id="newRelease">Publish an update</button></div>
+      <p class="small">The app checks for a newer release when it opens and offers to download it. Testers tap Install on Android's prompt.
+        Invite messages include the download link below.</p>
+      <div id="latestRelease" class="muted"></div>
+      <div class="scroll"><table><thead><tr><th>Version</th><th>Code</th><th>Published</th><th>Size</th><th>Required from</th><th>Notes</th></tr></thead>
+        <tbody id="releases"></tbody></table></div>
+    </section>
+
+    <section class="card">
       <div class="row"><h2 style="margin:0">Shared training data</h2><span class="spacer"></span>
         <select id="exFilter"><option value="">All exercises</option></select>
         <select id="userFilter"><option value="">All users</option></select>
@@ -131,6 +141,17 @@
   <p class="row"><button value="create" id="invCreate">Create</button><button value="cancel" class="ghost">Cancel</button></p>
 </form></dialog>
 
+<dialog id="releaseDlg"><form method="dialog">
+  <h2>Publish an update</h2>
+  <label>APK file (app-release.apk)</label><input type="file" id="relFile" accept=".apk,application/vnd.android.package-archive" style="width:100%">
+  <label>Version name</label><input id="relName" placeholder="0.4">
+  <label>Version code (a whole number, higher than the last)</label><input id="relCode" type="number" min="1">
+  <label>What's new (testers see this)</label><textarea id="relNotes" rows="3" style="width:100%"></textarea>
+  <label class="row" style="margin-top:12px"><input type="checkbox" id="relRequired"> Required: older versions must update to keep using the app</label>
+  <p id="relStatus" class="small"></p>
+  <p class="row"><button value="publish" id="relPublish">Publish</button><button value="cancel" class="ghost" formnovalidate>Cancel</button></p>
+</form></dialog>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -149,7 +170,9 @@ const ago = d => { if(!d) return "never"; const s=(Date.now()-new Date(d))/1000;
   return s<3600 ? Math.max(1,Math.round(s/60))+" min ago" : s<86400 ? Math.round(s/3600)+" h ago" : Math.round(s/86400)+" d ago"; };
 const kb = b => b==null ? "–" : (b/1024).toFixed(0)+" KB";
 
-let sb, me, users=[], invites=[], uploads=[], planTab="all";
+let sb, me, users=[], invites=[], uploads=[], releases=[], planTab="all";
+const LATEST_APK = "crewchallenge-latest.apk";
+const apkLink = path => (PROJECT_URL || store.get("sw.url")) + "/storage/v1/object/public/releases/" + path;
 
 function start(){
   const url = PROJECT_URL || store.get("sw.url"), key = ANON_KEY || store.get("sw.key");
@@ -197,10 +220,12 @@ async function loadAll(){
     sb.from("app_settings").select("*").single(),
     sb.from("training_uploads").select("*").order("created_at", { ascending:false }).limit(1000),
   ]);
+  const rel = await sb.from("app_releases").select("*").eq("platform","android").order("version_code", { ascending:false });
+  releases = rel.data || [];
   for(const r of [u,i,s,up]) if(r.error){ toast(r.error.message); console.error(r.error); }
   users = u.data || []; invites = i.data || []; uploads = up.data || [];
   $("inviteOnly").checked = !!s.data?.invite_only;
-  renderStats(); renderUsers(); renderInvites(); renderUploads();
+  renderStats(); renderUsers(); renderInvites(); renderUploads(); renderReleases();
 }
 
 function renderStats(){
@@ -275,7 +300,8 @@ function renderInvites(){
     <td class="row"><button class="ghost" data-copy="${esc(i.code)}">Copy message</button><button class="danger" data-del="${esc(i.code)}">Delete</button></td></tr>`).join("")
     || `<tr><td colspan="6" class="muted">No invites yet.</td></tr>`;
   $("invites").querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
-    const msg = `You're invited to the Crew Challenge beta. Install the app, sign in with your email and enter invite code ${b.dataset.copy}.`;
+    const link = releases.length ? ` Download the Android app: ${apkLink(LATEST_APK)} (allow installs from your browser when asked).` : "";
+    const msg = `You're invited to the Crew Challenge beta.${link} Open the app, sign in with your email and enter invite code ${b.dataset.copy}.`;
     try { await navigator.clipboard.writeText(msg); toast("Message copied"); } catch { prompt("Copy this:", msg); }
   });
   $("invites").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
@@ -341,6 +367,44 @@ $("zipBtn").onclick = async () => {
   const blob = await zip.generateAsync({ type:"blob" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `crewchallenge-training-${new Date().toISOString().slice(0,10)}.zip`; a.click();
   $("zipBtn").disabled = false; $("zipBtn").textContent = "Download shown as zip";
+};
+
+// Releases
+function renderReleases(){
+  const l = releases[0];
+  $("latestRelease").innerHTML = l ? `Latest: <b>${esc(l.version_name)}</b> (code ${l.version_code}) · download link
+    <a href="${esc(apkLink(LATEST_APK))}" style="color:var(--text)">${esc(apkLink(LATEST_APK))}</a>
+    <button class="ghost" id="copyApk" style="margin-left:8px">Copy link</button>` : "No release published yet.";
+  if(l) $("copyApk").onclick = async () => { try { await navigator.clipboard.writeText(apkLink(LATEST_APK)); toast("Link copied"); } catch { prompt("Copy this:", apkLink(LATEST_APK)); } };
+  $("releases").innerHTML = releases.map(r => `<tr><td><b>${esc(r.version_name)}</b></td><td>${r.version_code}</td><td>${fmtDate(r.created_at)}</td>
+    <td>${r.bytes ? (r.bytes/1e6).toFixed(1)+" MB" : "–"}</td><td>${r.min_version_code ? "code " + r.min_version_code : "–"}</td><td>${esc(r.notes||"")}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="muted">None yet.</td></tr>`;
+}
+$("newRelease").onclick = () => {
+  const l = releases[0];
+  $("relFile").value = ""; $("relName").value = ""; $("relNotes").value = ""; $("relRequired").checked = false; $("relStatus").textContent = "";
+  $("relCode").value = l ? l.version_code + 1 : 10;
+  $("releaseDlg").showModal();
+};
+$("relPublish").onclick = async e => {
+  e.preventDefault();
+  const f = $("relFile").files[0], name = $("relName").value.trim(), code = parseInt($("relCode").value, 10);
+  if(!f) return $("relStatus").textContent = "Choose the APK file.";
+  if(f.size > 50e6) return $("relStatus").textContent = `That file is ${(f.size/1e6).toFixed(0)} MB; Supabase's free plan takes up to 50 MB. Use the release build (app-release.apk).`;
+  if(!name || !(code > 0)) return $("relStatus").textContent = "Fill in the version name and code.";
+  if(releases.some(r => r.version_code >= code)) return $("relStatus").textContent = `Version code must be higher than ${releases[0].version_code}.`;
+  const path = `crewchallenge-${name.replace(/[^0-9A-Za-z.-]/g, "")}.apk`;
+  $("relPublish").disabled = true; $("relStatus").textContent = "Uploading…";
+  const up = await sb.storage.from("releases").upload(path, f, { contentType:"application/vnd.android.package-archive", upsert:true });
+  if(up.error){ $("relPublish").disabled = false; return $("relStatus").textContent = "Upload failed: " + up.error.message; }
+  $("relStatus").textContent = "Updating the download link…";
+  const latest = await sb.storage.from("releases").upload(LATEST_APK, f, { contentType:"application/vnd.android.package-archive", upsert:true });
+  if(latest.error){ $("relPublish").disabled = false; return $("relStatus").textContent = "Uploaded, but the download link didn't update: " + latest.error.message; }
+  const ins = await sb.from("app_releases").insert({ platform:"android", version_code:code, version_name:name, apk_path:path,
+    notes:$("relNotes").value.trim() || null, min_version_code: $("relRequired").checked ? code : null, bytes:f.size, created_by:me.id });
+  $("relPublish").disabled = false;
+  if(ins.error) return $("relStatus").textContent = "Couldn't save the release: " + ins.error.message;
+  $("releaseDlg").close(); toast(`Published ${name}`); loadAll();
 };
 
 start();
