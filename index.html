@@ -183,7 +183,7 @@ td.r,th.r{text-align:right}
 <section class="view" id="v-training">
  <div class="p">
   <h2>Shared training data<span class="badge live">Live</span></h2><p class="cap">Set recordings from testers who agreed to share. Each file is one set at 50 Hz with the reps they logged.</p>
-  <div class="bar2"><select id="exFilter" aria-label="Exercise"><option value="">All exercises</option></select><select id="userFilter" aria-label="User"><option value="">All users</option></select><button id="zipBtn">Download shown as zip</button></div>
+  <div class="bar2"><select id="exFilter" aria-label="Exercise"><option value="">All exercises</option></select><select id="userFilter" aria-label="User"><option value="">All users</option></select><button id="zipBtn">Download zip</button></div>
   <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Exercise</th><th>Logged</th><th>Watch</th><th>Size</th><th></th></tr></thead><tbody id="uploads"></tbody></table></div>
   <p id="uploadsMore" class="small"></p>
  </div>
@@ -580,12 +580,23 @@ function labelCells(){
   });
 }
 
+/** Every shared recording, 1000 rows at a time (one request returns at most 1000). */
+async function allUploads(){
+  const out = [];
+  for(let from = 0; ; from += 1000){
+    const r = await sb.from("training_uploads").select("*").order("created_at", { ascending:false }).range(from, from + 999);
+    if(r.error) return r;
+    out.push(...r.data);
+    if(r.data.length < 1000) return { data: out, error: null };
+  }
+}
+
 async function loadAll(){
   const [u, i, s, up] = await Promise.all([
     sb.from("profiles").select("*").order("created_at", { ascending:false }),
     sb.from("invites").select("*").order("created_at", { ascending:false }),
     sb.from("app_settings").select("*").single(),
-    sb.from("training_uploads").select("*").order("created_at", { ascending:false }).limit(1000),
+    allUploads(),
   ]);
   const rel = await sb.from("app_releases").select("*").eq("platform","android").order("version_code", { ascending:false });
   releases = rel.data || [];
@@ -757,7 +768,7 @@ function renderUploads(){
     <td>${x.reps ?? "–"}</td><td>${x.counted ?? "–"}${x.reps!=null && x.counted!=null && x.reps!==x.counted ? ` <span class="small">(${x.counted-x.reps>0?"+":""}${x.counted-x.reps})</span>`:""}</td>
     <td>${kb(x.bytes)}</td><td><button class="ghost" data-path="${esc(x.path)}">Download</button></td></tr>`).join("")
     || `<tr><td colspan="7" class="muted">No shared recordings yet.</td></tr>`;
-  $("uploadsMore").textContent = rows.length > 300 ? `Showing 300 of ${rows.length}. The zip includes all of them.` : "";
+  $("uploadsMore").textContent = rows.length > 300 ? `Showing 300 of ${rows.length}. Download zip includes all ${rows.length}.` : "";
   $("uploads").querySelectorAll("[data-path]").forEach(b => b.onclick = async () => {
     const { data, error } = await sb.storage.from("training").createSignedUrl(b.dataset.path, 120, { download:true });
     error ? toast(error.message) : (location.href = data.signedUrl);
@@ -776,7 +787,7 @@ $("zipBtn").onclick = async () => {
   zip.file("index.csv", index.join("\n"));
   const blob = await zip.generateAsync({ type:"blob" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `crewchallenge-training-${new Date().toISOString().slice(0,10)}.zip`; a.click();
-  $("zipBtn").disabled = false; $("zipBtn").textContent = "Download shown as zip";
+  $("zipBtn").disabled = false; $("zipBtn").textContent = "Download zip";
 };
 
 // Releases
