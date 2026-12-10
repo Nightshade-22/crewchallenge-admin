@@ -2,124 +2,470 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Crew Challenge admin</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#000; --card:#1c1c1e; --fill:#2c2c2e; --line:#3a3a3c; --text:#f2f2f7; --t2:#aeaeb2; --t3:#8e8e93;
-          --green:#34c759; --amber:#f0a32f; --red:#ff6961; --radius:14px; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width:1180px; margin:0 auto; padding:24px 16px 64px; }
-  h1 { font-size:28px; margin:0; } h2 { font-size:18px; margin:0 0 12px; }
-  .muted { color:var(--t2); } .small { font-size:12px; color:var(--t3); }
-  .card { background:var(--card); border-radius:var(--radius); padding:16px; margin-top:16px; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .spacer { flex:1; }
-  input, select, textarea { background:var(--fill); color:var(--text); border:1px solid var(--line); border-radius:10px;
-                            padding:8px 10px; font:inherit; }
-  button { background:var(--text); color:#000; border:0; border-radius:999px; padding:8px 16px; font:600 14px inherit; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
-  button.danger { background:transparent; color:var(--red); border:1px solid #5a2a2a; }
-  button:disabled { opacity:.4; cursor:default; }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-top:16px; }
-  .stat { background:var(--card); border-radius:var(--radius); padding:12px 14px; }
-  .stat b { display:block; font-size:24px; }
-  .tabs button { background:var(--fill); color:var(--t2); }
-  .tabs button.on { background:var(--text); color:#000; }
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th { text-align:left; color:var(--t3); font-weight:600; font-size:12px; text-transform:uppercase; padding:8px 6px; border-bottom:1px solid var(--line); }
-  td { padding:8px 6px; border-bottom:1px solid var(--fill); vertical-align:top; }
-  .scroll { overflow-x:auto; }
-  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
-  .beta { background:#3550b8; } .free { background:var(--fill); color:var(--t2); } .paid { background:#2f7d4f; } .admin { background:#7a4fb8; }
-  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--text); color:#000;
-           padding:10px 16px; border-radius:999px; font-weight:600; display:none; }
-  .err { color:var(--red); }
-  .hidden { display:none !important; }
-  dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); max-width:460px; width:92%; }
-  dialog::backdrop { background:rgba(0,0,0,.7); }
-  label { display:block; font-size:12px; color:var(--t3); margin:10px 0 4px; }
+/* VOICE work: an operator's console for a small paid app
+   IDEA a lab poster: one band with the finding, white panels of exact figures
+   PICTURE MRR climbing as a solid mass, with paid/free/test split beside it
+   COLOUR oxford blue band, white panels, magenta for money, grey for free
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT finding + figures in the band, chart and split side by side; tabs for users, revenue, messages, config */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#5a6789,#9aa6c7);--line:light-dark(#dde3f0,#1f2d55);--band:#0b1f4b;--mag:#e0115f;--test:#7a8bb8;--free:light-dark(#b8c3df,#3a4a78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hidden{display:none!important}
+.small{font-size:13px;color:var(--mute)}.muted{color:var(--mute)}.err{color:var(--mag)}
+button{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:6px 14px;background:var(--panel);cursor:pointer;font-weight:600}
+button.pri{background:var(--mag);border-color:var(--mag);color:#fff}
+button.danger{color:var(--mag);border-color:color-mix(in srgb,var(--mag) 40%,transparent)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.badge{display:inline-block;vertical-align:middle;margin-left:8px;font:600 11px/1 "Red Hat Text",sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:6px;background:color-mix(in srgb,var(--test) 22%,transparent);color:var(--mute)}
+.badge.live{background:color-mix(in srgb,#0b8a5a 18%,transparent);color:#0b8a5a}
+.sampled{position:relative}.sampled>*:not(h2):not(.cap){opacity:.55}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;display:none;z-index:9;max-width:92vw}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:480px;width:92%;padding:20px}
+dialog::backdrop{background:rgba(5,10,30,.6)}
+dialog h2{font-size:22px;margin-bottom:6px}
+.who{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px;color:#c9d3f0}
+.who button{background:transparent;color:#fff;border-color:#2c3f7a;min-height:34px}
+.gate{max-width:560px;margin:0 auto}
+.pill{font-size:12px;padding:2px 8px;border-radius:10px;white-space:nowrap;font-weight:600}
+.pill.beta{background:color-mix(in srgb,#3550b8 22%,transparent);color:light-dark(#2a3f9a,#a9b8ff)}
+.pill.free{background:color-mix(in srgb,var(--free) 45%,transparent)}
+.pill.paid{background:color-mix(in srgb,var(--mag) 15%,transparent);color:var(--mag)}
+.pill.admin{background:color-mix(in srgb,#7a4fb8 22%,transparent);color:light-dark(#5b3593,#cbb2f2)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{border-radius:22px}.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+a{color:inherit}
+.cellw{min-width:0}
+@media(max-width:600px){.stack td .cellw{text-align:right}.stack td .cellw .drow{justify-content:flex-end}}
+.drow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+dialog :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
 </style>
 </head>
 <body>
-<main>
-  <div class="row"><h1>Crew Challenge admin</h1><span class="spacer"></span><span id="who" class="small"></span>
-    <button id="signout" class="ghost hidden">Sign out</button></div>
 
-  <!-- 1. Project settings (first run only, saved in this browser) -->
-  <section id="setup" class="card hidden">
-    <h2>Connect to Supabase</h2>
-    <p class="muted">Paste the Project URL and the publishable key (sb_publishable_…) from Supabase › Project Settings › API keys.
-      The publishable key is safe in a web page: the database rules decide what it can do. Never paste the secret key (sb_secret_…) here.</p>
-    <label>Project URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co" style="width:100%">
-    <label>Publishable key</label><input id="cfgKey" placeholder="sb_publishable_..." style="width:100%">
-    <p><button id="saveCfg">Save</button> <span id="cfgErr" class="err"></span></p>
-  </section>
+<body>
 
-  <!-- 2. Sign in with an email code -->
-  <section id="login" class="card hidden">
-    <h2>Sign in</h2>
-    <p class="muted">Admins only. You'll get a 6-digit code by email.</p>
-    <div class="row"><input id="email" type="email" placeholder="you@example.com" style="min-width:260px">
-      <button id="sendCode">Send code</button></div>
-    <div id="codeRow" class="row hidden" style="margin-top:10px">
-      <input id="code" inputmode="numeric" maxlength="10" placeholder="Code from the email"><button id="verify">Sign in</button></div>
-    <p id="loginErr" class="err"></p>
-    <p class="small"><a href="#" id="resetCfg" style="color:var(--t3)">Change Supabase project</a></p>
-  </section>
+<style>
+.top{background:var(--band);color:#fff;padding:20px 0 0}
+.top h1{font-size:clamp(30px,4.2vw,46px);font-weight:700;text-wrap:balance;max-width:22ch}
+.top p{color:#c9d3f0;margin:8px 0 0;max-width:64ch}
+.sample{display:inline-block;margin-top:10px;font-size:13px;color:#c9d3f0;border:1px solid #2c3f7a;border-radius:6px;padding:2px 8px}
+.tabs{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
+.tabs a{flex:none;color:#c9d3f0;text-decoration:none;padding:12px 14px;border-radius:10px 10px 0 0;font-weight:600;min-height:44px}
+.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+.tabs a:focus-visible{outline:2px solid var(--mag)}
+</style>
+<header class="top">
+ <div class="wrap">
+  <h1 id="finding">Crew Challenge admin</h1>
+  <p id="sub">Testers, invites, releases and shared training data, live from Supabase.</p>
+  <div class="who"><span id="who"></span><button id="signout" class="hidden">Sign out</button></div>
+  <nav class="tabs hidden" id="nav" aria-label="Sections">
+   <a href="#overview">Overview</a><a href="#users">Users</a><a href="#invites">Invites</a><a href="#releases">Releases</a><a href="#training">Training data</a><a href="#revenue">Revenue</a><a href="#ads">Ads</a><a href="#messages">Messages &amp; promos</a><a href="#config">Flags &amp; config</a><a href="#setup">Going live</a>
+  </nav>
+ </div>
+</header>
 
-  <section id="notAdmin" class="card hidden"><h2>Not an admin</h2>
-    <p class="muted">This account can't open the admin page. The first account created in the project is the admin.</p></section>
-
-  <!-- 3. Dashboard -->
-  <div id="app" class="hidden">
-    <div class="stats" id="stats"></div>
-
-    <section class="card">
-      <div class="row"><h2 style="margin:0">Users</h2><span class="spacer"></span>
-        <div class="tabs row" id="planTabs"></div>
-        <input id="search" placeholder="Search email or name">
-        <button class="ghost" id="exportCsv">Export CSV</button></div>
-      <div class="scroll" style="margin-top:12px"><table>
-        <thead><tr><th>User</th><th>Plan</th><th>Paid until</th><th>App</th><th>Last seen</th><th>Training</th><th></th></tr></thead>
-        <tbody id="users"></tbody></table></div>
-    </section>
-
-    <section class="card">
-      <div class="row"><h2 style="margin:0">Invites</h2><span class="spacer"></span>
-        <label style="margin:0" class="row"><input type="checkbox" id="inviteOnly"> Invite only</label>
-        <button id="newInvite">New invite</button></div>
-      <p class="small">While invite only is on, new people need a code to create an account. Existing users are not affected.</p>
-      <div class="scroll"><table><thead><tr><th>Code</th><th>Plan</th><th>Used</th><th>Expires</th><th>Note</th><th></th></tr></thead>
-        <tbody id="invites"></tbody></table></div>
-    </section>
-
-    <section class="card">
-      <div class="row"><h2 style="margin:0">Releases</h2><span class="spacer"></span>
-        <button id="newRelease">Publish an update</button></div>
-      <p class="small">The app checks for a newer release when it opens and offers to download it. Testers tap Install on Android's prompt.
-        Invite messages include the download link below.</p>
-      <div id="latestRelease" class="muted"></div>
-      <div class="scroll"><table><thead><tr><th>Version</th><th>Code</th><th>Published</th><th>Size</th><th>Required from</th><th>Notes</th></tr></thead>
-        <tbody id="releases"></tbody></table></div>
-    </section>
-
-    <section class="card">
-      <div class="row"><h2 style="margin:0">Shared training data</h2><span class="spacer"></span>
-        <select id="exFilter"><option value="">All exercises</option></select>
-        <select id="userFilter"><option value="">All users</option></select>
-        <button class="ghost" id="zipBtn">Download shown as zip</button></div>
-      <p class="small">Set recordings from testers who switched on “Share training data”. Each file is one set at 50 Hz with the reps they logged.</p>
-      <div class="scroll"><table><thead><tr><th>When</th><th>User</th><th>Exercise</th><th>Logged</th><th>Watch</th><th>Size</th><th></th></tr></thead>
-        <tbody id="uploads"></tbody></table></div>
-      <p id="uploadsMore" class="small"></p>
-    </section>
+<style>
+main.wrap{padding-top:22px;padding-bottom:60px}
+.view{display:none}.view.on{display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:12px}
+.k{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.k b{display:block;font:700 clamp(24px,3vw,32px)/1.1 "Red Hat Display",sans-serif;margin-top:4px}
+.k span{font-size:13px;color:var(--mute)}
+.k i{font-style:normal;font-size:13px}.up{color:#0b8a5a}.dn{color:var(--mag)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin-top:12px}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.p{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.p h2{font-size:20px;margin-bottom:4px}.p .cap{font-size:13px;color:var(--mute);margin:0 0 10px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px "Red Hat Text",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.row{display:grid;grid-template-columns:7em minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+<main class="wrap">
+<section id="cfg" class="p gate hidden">
+ <h2>Connect to Supabase</h2>
+ <p class="cap">Paste the Project URL and the publishable key (sb_publishable_…) from Supabase › Project Settings › API keys. Never paste the secret key here.</p>
+ <label for="cfgUrl">Project URL</label><input class="f" id="cfgUrl" placeholder="https://xxxx.supabase.co">
+ <label for="cfgKey">Publishable key</label><input class="f" id="cfgKey" placeholder="sb_publishable_...">
+ <p><button class="pri" id="saveCfg">Save</button> <span id="cfgErr" class="err"></span></p>
+</section>
+<section id="login" class="p gate hidden">
+ <h2>Sign in</h2>
+ <p class="cap">Admins only. You'll get a 6-digit code by email.</p>
+ <label for="email">Email</label><input class="f" id="email" type="email" placeholder="you@example.com" autocomplete="email">
+ <p><button class="pri" id="sendCode">Send code</button></p>
+ <div id="codeRow" class="hidden"><label for="code">Code from the email</label><input class="f" id="code" inputmode="numeric" maxlength="10" autocomplete="one-time-code">
+  <p><button class="pri" id="verify">Sign in</button></p></div>
+ <p id="loginErr" class="err"></p>
+ <p class="small"><a href="#" id="resetCfg">Change Supabase project</a></p>
+</section>
+<section id="notAdmin" class="p gate hidden"><h2>Not an admin</h2><p class="cap">This account can't open the admin page. The first account created in the project is the admin.</p></section>
+<div id="app" class="hidden">
+<section class="view" id="v-overview">
+ <div class="kpis" id="kpis"></div>
+ <div class="grid2">
+  <div class="p sampled"><h2>Monthly recurring revenue<span class="badge">Sample</span></h2><p class="cap">Placeholder until Google Play billing is live. Net of Google's 15%, in rupees</p><div class="fig"><svg id="mrr"></svg></div></div>
+  <div class="p"><h2>Who's on what<span class="badge live">Live</span></h2><p class="cap">Accounts by plan</p><div id="split"></div>
+   <h2 style="margin-top:18px">App versions<span class="badge live">Live</span></h2><p class="cap">Version each account last opened</p><div id="versions"></div></div>
+ </div>
+ <div class="grid2">
+  <div class="p"><h2>Sign-ups<span class="badge live">Live</span></h2><p class="cap">New accounts per week, last 8 weeks</p><div id="signups"></div></div>
+  <div class="p sampled"><h2>Funnel this month<span class="badge">Sample</span></h2><p class="cap">Install → trial → paid, once installs and purchases are tracked</p><div id="funnel"></div></div>
+ </div>
+ <div class="grid2">
+  <div class="p sampled"><h2>Feature use, last 30 days<span class="badge">Sample</span></h2><p class="cap">Needs the app to report feature use</p><div id="features"></div></div>
+  <div class="p sampled"><h2>Health<span class="badge">Sample</span></h2><p class="cap">Needs crash and sync reporting</p><div id="health"></div></div>
+ </div>
+</section>
+<style>
+.bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar2 input,.bar2 select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}
+.bar2 input{flex:1 1 14em}
+.chip{min-height:44px;border:1px solid var(--line);border-radius:22px;padding:8px 14px;background:var(--panel);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line)}
+td.r,th.r{text-align:right}
+.tag{font-size:13px;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.t-paid{background:color-mix(in srgb,var(--mag) 15%,transparent);color:var(--mag)}
+.t-free{background:color-mix(in srgb,var(--free) 45%,transparent)}
+.t-test{background:color-mix(in srgb,var(--test) 25%,transparent)}
+.t-trial{background:#fff2cc;color:#7a5600}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:14px;color:var(--mute)}
+.btn{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--panel);cursor:pointer}
+.btn.pri{background:var(--mag);border-color:var(--mag);color:#fff;font-weight:600}
+.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+<section class="view" id="v-users">
+ <div class="p">
+  <h2>Users<span class="badge live">Live</span></h2><p class="cap" id="ucap"></p>
+  <div class="bar2"><input id="search" type="search" placeholder="Search email or name" aria-label="Search users"><span class="chips" id="planTabs"></span><button id="exportCsv">Export CSV</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>User</th><th>Plan</th><th>Paid until</th><th>App</th><th>Last seen</th><th>Training</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+ </div>
+</section>
+<section class="view" id="v-invites">
+ <div class="p">
+  <h2>Invites<span class="badge live">Live</span></h2><p class="cap">While invite only is on, new people need a code to create an account. Existing users aren't affected.</p>
+  <div class="bar2"><label class="chk" style="margin:0"><input type="checkbox" id="inviteOnly">Invite only</label><span style="flex:1"></span><button class="pri" id="newInvite">New invite</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Code</th><th>Plan</th><th>Used</th><th>Expires</th><th>Sent to</th><th>Note</th><th></th></tr></thead><tbody id="invites"></tbody></table></div>
+ </div>
+</section>
+<section class="view" id="v-releases">
+ <div class="p">
+  <h2>Releases<span class="badge live">Live</span></h2><p class="cap">The app checks for a newer release when it opens and offers to download it. Testers tap Install on Android's prompt. Invite messages include the download link.</p>
+  <div class="bar2"><div id="latestRelease" class="muted" style="flex:1"></div><button class="pri" id="newRelease">Publish an update</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Version</th><th>Code</th><th>Published</th><th>Size</th><th>Required from</th><th>Notes</th></tr></thead><tbody id="releases"></tbody></table></div>
+ </div>
+</section>
+<section class="view" id="v-training">
+ <div class="p">
+  <h2>Shared training data<span class="badge live">Live</span></h2><p class="cap">Set recordings from testers who agreed to share. Each file is one set at 50 Hz with the reps they logged.</p>
+  <div class="bar2"><select id="exFilter" aria-label="Exercise"><option value="">All exercises</option></select><select id="userFilter" aria-label="User"><option value="">All users</option></select><button id="zipBtn">Download shown as zip</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Exercise</th><th>Logged</th><th>Watch</th><th>Size</th><th></th></tr></thead><tbody id="uploads"></tbody></table></div>
+  <p id="uploadsMore" class="small"></p>
+ </div>
+</section>
+<style>
+.tbl3{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:12px;margin-top:12px}
+</style>
+<section class="view" id="v-revenue">
+ <p class="small" style="margin:0 0 10px">Everything on this tab is sample data until Google Play billing is live. Plans are set by hand on the Users tab for now.</p>
+ <div class="kpis sampled" id="rk"></div>
+ <div class="grid2">
+  <div class="p sampled"><h2>Revenue by product<span class="badge">Sample</span></h2><p class="cap">Last 30 days, gross before Google's cut</p><div id="byProd"></div></div>
+  <div class="p sampled"><h2>Revenue by country<span class="badge">Sample</span></h2><p class="cap">Last 30 days, gross</p><div id="byCountry"></div></div>
+ </div>
+ <div class="p sampled" style="margin-top:12px"><h2>Recent transactions<span class="badge">Sample</span></h2><p class="cap">From Google Play real-time developer notifications once wired up</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Event</th><th>Product</th><th class="r">Gross</th><th class="r">Net</th></tr></thead><tbody id="tx"></tbody></table></div>
+ </div>
+</section>
+<style>
+.drop{display:grid;place-items:center;text-align:center;min-height:150px;border:2px dashed var(--line);border-radius:12px;padding:16px;cursor:pointer;color:var(--mute);font-size:14px}
+.drop.over{border-color:var(--mag);color:var(--ink)}
+.drop img{max-width:100%;max-height:180px;border-radius:8px;display:block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:0 12px}
+.adcard{margin-top:12px;background:#1c1c1e;border-radius:14px;overflow:hidden;font-size:14px}
+.adcard .img{aspect-ratio:16/7;background:#2c2c2e;display:grid;place-items:center;color:#8e8e93;font-size:13px}
+.adcard .img img{width:100%;height:100%;object-fit:cover;display:block}
+.adcard .tx{padding:10px 12px}.adcard small{color:#8e8e93}.adcard b{display:block;color:#fff}
+.adcard span{display:inline-block;margin-top:8px;background:#fff;color:#000;border-radius:14px;padding:4px 12px;font-weight:600;font-size:13px}
+.thumb{width:56px;height:26px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:8px 0}
+.chk input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--mag)}
+.err{color:var(--mag);font-size:14px;min-height:1.4em;margin:6px 0 0}
+</style>
+<section class="view" id="v-ads">
+ <p class="small" style="margin:0 0 10px">Placeholder. Campaigns here are sample data and stay in this browser tab only; the app doesn't fetch them yet.</p>
+ <div class="kpis sampled" id="ak"></div>
+ <div class="p" style="margin-top:12px">
+  <h2>New sponsor campaign<span class="badge">Sample</span></h2>
+  <p class="cap">Shown to free users only. Paid users never see ads. Targeting is by placement and date, never by workout data.</p>
+  <div class="compose">
+   <form id="adForm" novalidate>
+    <label for="abrand">Brand</label><input class="f" id="abrand" maxlength="40" value="Ironleaf Nutrition">
+    <label for="afile">Creative image</label>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload creative image">Drop an image here or tap to choose<br>JPG, PNG or WebP · 1200 × 525 px works for every slot · under 500 KB</div>
+    <input type="file" id="afile" accept="image/png,image/jpeg,image/webp" hidden>
+    <label for="ahead">Headline</label><input class="f" id="ahead" maxlength="50" value="Clean whey, 24 g protein a scoop">
+    <div class="two">
+     <div><label for="acta">Button text</label><input class="f" id="acta" maxlength="18" value="Shop now"></div>
+     <div><label for="alink">Link</label><input class="f" id="alink" type="url" value="https://example.com/whey"></div>
+     <div><label for="aplace">Placement</label><select class="f" id="aplace"></select></div>
+     <div><label for="acap">Max views per user per day</label><input class="f" id="acap" type="number" min="1" max="10" value="2"></div>
+     <div><label for="astart">Starts</label><input class="f" id="astart" type="date"></div>
+     <div><label for="aend">Ends</label><input class="f" id="aend" type="date"></div>
+     <div><label for="adeal">Deal</label><select class="f" id="adeal"><option value="flat">Flat fee for the period</option><option value="cpm">Per 1,000 views (CPM)</option></select></div>
+     <div><label for="aprice">Price (₹)</label><input class="f" id="aprice" type="number" min="0" step="100" value="15000"></div>
+    </div>
+    <label>Before it goes live</label>
+    <label class="chk"><input type="checkbox" id="c1">No medical or disease claims ("cures", "boosts testosterone", "guaranteed gains")</label>
+    <label class="chk"><input type="checkbox" id="c2">FSSAI licence number shown on the product page for supplements</label>
+    <label class="chk"><input type="checkbox" id="c3">Signed sponsor agreement and invoice details on file</label>
+    <p class="note" id="aest"></p>
+    <p class="err" id="aerr" role="alert"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="adraft">Save as draft</button><button class="btn pri" type="submit">Schedule campaign</button></div>
+   </form>
+   <div class="phone" aria-label="Ad preview"><div class="adcard"><div class="img" id="pimg">Your image</div><div class="tx"><small id="pbrand"></small><b id="phead"></b><span id="pcta"></span></div></div><p style="color:#8e8e93;font-size:12px;margin:8px 4px 0">Marked "Sponsored" in the app. Preview of the Home slot.</p></div>
   </div>
+ </div>
+ <div class="grid2">
+  <div class="p"><h2>Campaigns<span class="badge">Sample</span></h2><p class="cap">Sample campaigns; ones you add stay for this session only</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>Creative</th><th>Brand</th><th>Placement</th><th>Dates</th><th class="r">Views</th><th class="r">Clicks</th><th class="r">CTR</th><th class="r">Revenue</th><th>Status</th></tr></thead><tbody id="alist"></tbody></table></div></div>
+  <div class="p sampled"><h2>Inventory<span class="badge">Sample</span></h2><p class="cap">Free-user views a slot gets per month, and how much is sold</p><div id="inv"></div>
+   <h2 style="margin-top:18px">Rate card</h2><p class="cap">Suggested starting prices at this size</p><div id="rate"></div></div>
+ </div>
+</section>
+<style>
+.compose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:16px}
+@media(max-width:760px){.compose{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+.f{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+textarea.f{min-height:90px;resize:vertical}
+.phone{background:#000;border-radius:28px;padding:16px 12px;color:#fff;align-self:start}
+.notif{background:rgba(60,60,67,.85);border-radius:16px;padding:10px 12px;font-size:14px}
+.notif b{display:block}.notif small{color:#c7c7cc}
+.banner{margin-top:12px;background:#1c1c1e;border-radius:14px;padding:12px;font-size:14px}
+.banner b{color:#fff;display:block}.banner span{display:inline-block;margin-top:8px;background:#fff;color:#000;border-radius:14px;padding:4px 12px;font-weight:600;font-size:13px}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+</style>
+<section class="view" id="v-messages">
+ <div class="p">
+  <h2>Send a message or in-app promo<span class="badge">Sample</span></h2>
+  <p class="cap">Placeholder: pushes will go through Firebase Cloud Messaging and banners will be fetched by the app at launch. Nothing is sent from here yet. Audience sizes are live. Generic ads are allowed; never pick who sees an ad using workout or health data.</p>
+  <div class="compose">
+   <form id="msgForm">
+    <label for="mkind">Type</label>
+    <select class="f" id="mkind"><option value="push">Push notification</option><option value="banner">In-app banner (Home tab)</option><option value="promo">House promo: offer or upsell</option><option value="whatsnew">What's new sheet</option></select>
+    <label for="maud">Send to</label>
+    <select class="f" id="maud"><option value="all">Everyone</option><option value="free">Free users</option><option value="paid">Paid users</option><option value="beta">Beta testers</option><option value="admin">Admins only</option><option value="lapsed">Not trained in 14 days</option></select>
+    <label for="mtitle">Title</label><input class="f" id="mtitle" maxlength="60" value="Crew challenges are here">
+    <label for="mbody">Message</label><textarea class="f" id="mbody" maxlength="180">Set a workout, send it to your gym friends, see who lifts the most. Open the Crew tab.</textarea>
+    <label for="mcta">Button (banners and promos)</label><input class="f" id="mcta" maxlength="24" value="Open Crew">
+    <label for="mwhen">When</label><input class="f" id="mwhen" type="datetime-local">
+    <p class="note" id="reach"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" type="button" id="sendTest">Send to admins</button><button class="btn pri" type="submit">Queue message</button></div>
+   </form>
+   <div class="phone" aria-label="Preview"><div class="notif"><small>CREW CHALLENGE · now</small><b id="pt"></b><span id="pb"></span></div><div class="banner"><b id="bt"></b><span id="bc"></span></div></div>
+  </div>
+ </div>
+ <div class="p" style="margin-top:12px"><h2>Queue and history<span class="badge">Sample</span></h2><p class="cap">Sample history; new ones you queue land here for this session only</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Type</th><th>Audience</th><th>Title</th><th class="r">Reach</th><th class="r">Opened</th><th>Status</th></tr></thead><tbody id="mlog"></tbody></table></div>
+ </div>
+</section>
+<style>
+.flag{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.flag p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+.sw{appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;cursor:pointer}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
+.sw:checked{background:var(--mag)}.sw:checked::after{left:23px}
+.sw:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.pct{width:5.5em;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel)}
+</style>
+<section class="view" id="v-config">
+ <div class="grid2">
+  <div class="p"><h2>Feature flags<span class="badge">Sample</span></h2><p class="cap">Placeholder: the app will read these at launch once remote config exists. Switches here don't change the app yet.</p><div id="flags"></div></div>
+  <div class="p"><h2>Pricing and paywall<span class="badge">Sample</span></h2><p class="cap">Prices will be set in Play Console; this will control what the paywall shows</p><div id="pricing"></div>
+   <h2 style="margin-top:18px">Minimum version<span class="badge live">Live</span></h2><p class="cap">Builds below this must update. Set by ticking "Required" when you publish a release.</p>
+   <div id="minv" class="num" style="font-size:20px;font-weight:700"></div>
+   <h2 style="margin-top:18px">Beta agreement<span class="badge live">Live</span></h2><p class="cap">Version of the data-sharing notice testers agree to</p><div id="consentV" class="num" style="font-size:20px;font-weight:700"></div></div>
+ </div>
+</section>
+<style>
+.steps{counter-reset:s;padding:0;margin:0;list-style:none}
+.steps li{counter-increment:s;padding:12px 0 12px 44px;position:relative;border-bottom:1px solid var(--line)}
+.steps li::before{content:counter(s);position:absolute;left:0;top:12px;width:30px;height:30px;border-radius:50%;background:var(--band);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.steps b{display:block}
+.steps li[data-done]::before{content:"✓";background:#0b8a5a}
+</style>
+<section class="view" id="v-setup">
+ <div class="p">
+  <h2>What feeds each tab</h2>
+  <p class="cap">Ticked steps are live. Panels marked Sample turn live as the rest are built.</p>
+  <ol class="steps">
+   <li data-done="1"><b>Accounts and plans</b>Email-code sign-in on Supabase, invite codes, beta / free / paid plans. Feeds Users, Invites and the live counts on Overview.</li>
+   <li data-done="1"><b>Releases and in-app updates</b>APKs in Supabase storage; the app checks for updates at launch. Feeds Releases and Minimum version.</li>
+   <li data-done="1"><b>Shared training data</b>Set recordings from testers who agreed to share. Feeds Training data.</li>
+   <li data-done="1"><b>Invite emails</b>The send-invite function emails the code and link through Brevo. Needs the BREVO_API_KEY secret in Supabase.</li>
+   <li><b>Google Play billing</b>Products in Play Console (monthly, yearly, lifetime). The app reports purchases to Supabase. Turns Paid from hand-set into real.</li>
+   <li><b>Real-time developer notifications</b>Google Play posts every purchase, renewal, refund and cancel to a Supabase function. Feeds Revenue, MRR and transactions.</li>
+   <li><b>Usage events</b>The app reports feature use, sync failures and crashes (counts only). Feeds Feature use, Health and the funnel.</li>
+   <li><b>Remote config</b>A table the app reads at launch: flags, banners, promos, paywall. Drives Flags and Messages.</li>
+   <li><b>Firebase Cloud Messaging</b>So Supabase can send pushes to testers who allowed notifications.</li>
+   <li><b>Ads</b>Creatives in Supabase storage; the app fetches the active campaign per slot and logs views and clicks. Direct sponsor deals need no ad SDK.</li>
+   <li><b>Privacy</b>Counts only on the server, never health data. Publish a privacy policy and fill in Play's data safety form to match.</li>
+  </ol>
+ </div>
+</section>
+</div>
 </main>
+<script>
+{
+let s=20261206;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const inr=v=>"₹"+Math.round(v).toLocaleString("en-IN");
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const NET=.85;
+const PRODUCTS=[{id:"pro_monthly",name:"Pro monthly",price:249},{id:"pro_yearly",name:"Pro yearly",price:1999},{id:"lifetime",name:"Lifetime",price:4999}];
+const first=["Arjun","Priya","Karthik","Divya","Rahul","Sneha","Vikram","Ananya","Rohan","Meera","Aditya","Kavya","Sanjay","Nisha","Ravi","Lakshmi","Daniel","Sarah","Tom","Aisha","Wei","Lena","Marco","Yuki"];
+const last=["Kumar","Iyer","Nair","Reddy","Sharma","Menon","Pillai","Das","Shah","Rao","Fernandes","Smith","Khan","Müller","Rossi","Tanaka"];
+const countries=[["India",.62],["United States",.12],["United Kingdom",.07],["UAE",.06],["Singapore",.05],["Germany",.04],["Australia",.04]];
+const watches=["Series 9 · 45 mm","Series 10 · 46 mm","Ultra 2","SE (2nd gen) · 44 mm","Series 8 · 41 mm","Series 11 · 46 mm","No watch paired"];
+const today=new Date();today.setHours(12,0,0,0);
+const day=864e5;
+const country=()=>{let r=rnd(),a=0;for(const [c,p] of countries){a+=p;if(r<a)return c}return "India"};
+const users=[];
+for(let i=0;i<1240;i++){
+ const r=rnd();
+ const plan=i<14?"test":r<.21?"paid":r<.27?"trial":"free";
+ const prod=plan==="paid"?(rnd()<.55?PRODUCTS[0]:rnd()<.8?PRODUCTS[1]:PRODUCTS[2]):null;
+ const joined=new Date(+today-Math.floor(rnd()*rnd()*330+1)*day);
+ const months=Math.max(1,Math.round((today-joined)/day/30));
+ const ltv=prod?(prod.id==="pro_monthly"?prod.price*months:prod.id==="pro_yearly"?prod.price*Math.ceil(months/12):prod.price):0;
+ const seen=new Date(+today-Math.floor(rnd()**2.2*40)*day);
+ const fn=pick(first),ln=pick(last);
+ users.push({id:i,name:fn+" "+ln,email:(fn+"."+ln).toLowerCase().replace(/ü/g,"u")+"@example.com",plan,prod,country:plan==="test"?"India":country(),watch:pick(watches),workouts:Math.round(rnd()*rnd()*180+(plan==="paid"?20:0)),ltv,joined,seen,build:plan==="test"?"1.3.0 (TestFlight)":pick(["1.2.0","1.2.0","1.2.1","1.1.4"])});
+}
+const fmtDate=d=>d.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+const ago=d=>{const n=Math.round((today-d)/day);return n<1?"Today":n===1?"Yesterday":n+" days ago"};
+const active=users.filter(u=>today-u.seen<30*day);
+const count=p=>users.filter(u=>u.plan===p).length;
+const paid=users.filter(u=>u.plan==="paid");
+const mrrNow=paid.reduce((a,u)=>a+(u.prod.id==="pro_monthly"?u.prod.price:u.prod.id==="pro_yearly"?u.prod.price/12:0),0)*NET;
+const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const mrrSeries=[];for(let m=11;m>=0;m--){const d=new Date(today.getFullYear(),today.getMonth()-m,1);const f=Math.pow((12-m)/12,1.7);mrrSeries.push({l:months[d.getMonth()],v:Math.round(mrrNow*Math.max(.04,f))})}
+const prevMrr=mrrSeries[10].v;
 
+
+const svg=$("mrr");
+const draw=()=>{const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const L=W<520?46:60,R=16,T=24,B=28,max=Math.ceil(Math.max(...mrrSeries.map(p=>p.v))/5000)*5000||5000;
+ const x=i=>L+i*(W-L-R)/(mrrSeries.length-1),y=v=>T+(H-T-B)*(1-v/max);
+ let g="";for(let t=0;t<=4;t++){const v=max*t/4;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v>=1000?Math.round(v/1000)+"k":v}</text>`}
+ const pts=mrrSeries.map((p,i)=>`${x(i)},${y(p.v)}`).join(" ");
+ const lbl=mrrSeries.map((p,i)=>(W<520&&i%2)?"":`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${p.l}</text>`).join("");
+ const lx=x(11),ly=y(mrrSeries[11].v);
+ svg.innerHTML=g+`<polygon points="${L},${y(0)} ${pts} ${W-R},${y(0)}" fill="color-mix(in srgb,var(--mag) 18%,transparent)"/><polyline points="${pts}" fill="none" stroke="var(--mag)" stroke-width="3"/><circle cx="${lx}" cy="${ly}" r="5" fill="var(--mag)"/><text x="${lx-10}" y="${ly-10}" text-anchor="end" style="fill:var(--ink);font-weight:600">${inr(mrrSeries[11].v)}</text>`+lbl};
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+const rows=(arr,col)=>{const m=Math.max(...arr.map(a=>a[1]));return arr.map(([l,v,t,c])=>`<div class="row"><span>${esc(l)}</span><div class="bar"><i style="width:${v/m*100}%;background:${c||col}"></i></div><span class="num">${t??v}</span></div>`).join("")};
+const inst=312,tri=Math.round(inst*.31),pd=Math.round(tri*.42);
+$("funnel").innerHTML=rows([["Installed",inst],["Started trial",tri,tri+" · "+Math.round(tri/inst*100)+"%"],["Converted",pd,pd+" · "+Math.round(pd/tri*100)+"%"]],"var(--band)");
+const feats=[["Auto rep count",.94],["Live phone sync",.71],["Body map",.58],["Cardio",.44],["Crew challenges",.29],["Bring your AI",.22],["Complication",.37]];
+$("features").innerHTML=rows(feats.sort((a,b)=>b[1]-a[1]).map(([l,v])=>[l,v,Math.round(v*100)+"%"]),"var(--band)");
+$("health").innerHTML=rows([["Reps edited",.18,"18% of sets"],["Sync failures",.031,"3.1% of workouts"],["Crash-free",.996,"99.6% sessions"],["Churn, monthly",.046,"4.6% of paid"]],"var(--test)");
+
+const byProd=PRODUCTS.map(p=>{const n=paid.filter(u=>u.prod.id===p.id).length;const g=p.id==="pro_monthly"?n*p.price:Math.round(n*p.price/12*1.4);return [p.name+" · "+inr(p.price),g,inr(g)]});
+const gross=byProd.reduce((a,b)=>a+b[1],0);
+$("rk").innerHTML=[["Gross, 30 days",inr(gross)],["Google's cut (15%)",inr(gross*.15)],["Net to you",inr(gross*NET)],["Avg revenue per paid user",inr(gross*NET/paid.length)],["Sponsor ads, 30 days",inr(20851)],["Refunds",inr(gross*.012)],["Projected next 12 months",inr(mrrNow*12*1.25)]].map(([l,v])=>`<div class="k"><span>${l}</span><b class="num">${v}</b></div>`).join("");
+$("byProd").innerHTML=rows(byProd,"var(--mag)");
+const cg={};paid.forEach(u=>{cg[u.country]=(cg[u.country]||0)+u.prod.price*(u.prod.id==="pro_monthly"?1:.12)});
+$("byCountry").innerHTML=rows(Object.entries(cg).sort((a,b)=>b[1]-a[1]).map(([c,v])=>[c,v,inr(v)]),"var(--band)");
+const evs=["New subscription","Renewal","Renewal","Renewal","Trial converted","Refund","Cancelled (runs to period end)"];
+$("tx").innerHTML=paid.slice(0,10).map((u,i)=>{const ev=evs[i%evs.length],g=ev.startsWith("Cancel")?0:ev==="Refund"?-u.prod.price:u.prod.price;const d=new Date(+today-i*day*.6);return `<tr><td class="num">${fmtDate(d)}</td><td>${esc(u.name)}</td><td>${ev}</td><td>${esc(u.prod.name)}</td><td class="r num">${g?inr(g).replace("₹-","−₹"):"–"}</td><td class="r num">${g?inr(g*NET).replace("₹-","−₹"):"–"}</td></tr>`}).join("");
+
+const aud={all:()=>users,free:()=>users.filter(u=>u.plan==="free"),paid:()=>paid,trial:()=>users.filter(u=>u.plan==="trial"),test:()=>users.filter(u=>u.plan==="test"),lapsed:()=>users.filter(u=>today-u.seen>14*day)};
+const log=[{d:new Date(+today-3*day),k:"Push",a:"Not trained in 14 days",t:"Your PRs are waiting",r:212,o:.19,s:"Sent"},{d:new Date(+today-9*day),k:"House promo",a:"Free users",t:"40% off Pro yearly this week",r:807,o:.11,s:"Sent"},{d:new Date(+today-16*day),k:"What's new",a:"Everyone",t:"Cardio tracking is live",r:1226,o:.48,s:"Sent"}];
+const renderLog=()=>{$("mlog").innerHTML=log.map(m=>`<tr><td class="num">${fmtDate(m.d)}</td><td>${esc(m.k)}</td><td>${esc(m.a)}</td><td>${esc(m.t)}</td><td class="r num">${m.r.toLocaleString("en-IN")}</td><td class="r num">${m.o==null?"–":Math.round(m.o*100)+"%"}</td><td>${esc(m.s)}</td></tr>`).join("")};
+const preview=()=>{const n=window.liveAudience?window.liveAudience($("maud").value):0;$("reach").textContent=`Reaches about ${n.toLocaleString("en-IN")} users${$("mkind").value==="push"?" (only those who allowed notifications, usually 50 to 60%)":""}.`;
+ $("pt").textContent=$("mtitle").value||"Title";$("pb").textContent=$("mbody").value;$("bt").textContent=$("mtitle").value;$("bc").textContent=$("mcta").value||"Open"};
+["mkind","maud","mtitle","mbody","mcta"].forEach(id=>$(id).addEventListener("input",preview));
+const queue=(testOnly)=>{const k=$("mkind").selectedOptions[0].text.split(":")[0].replace(" (Home tab)",""),a=testOnly?"Test users only":$("maud").selectedOptions[0].text;const when=$("mwhen").value?new Date($("mwhen").value):new Date();
+ log.unshift({d:when,k,a,t:$("mtitle").value,r:window.liveAudience?window.liveAudience(testOnly?"admin":$("maud").value):0,o:null,s:testOnly?"Sent to testers (preview)":"Queued (preview)"});renderLog()};
+$("msgForm").addEventListener("submit",e=>{e.preventDefault();queue(false)});$("sendTest").onclick=()=>queue(true);
+preview();renderLog();
+
+const flags=[["Crew challenges","Friends share workouts and leaderboards",true,100],["Bring your AI","Claude, Gemini, ChatGPT plan import",true,100],["Body map heat","Muscle heat card on summaries",true,100],["Cloud backup","Workouts across devices (Pro)",false,10],["Annual plan discount","Show 40% off yearly on the paywall",false,0],["Paywall after 5 workouts","Free tier caps history at 30 days",true,50]];
+$("flags").innerHTML=flags.map(([t,d,on,p],i)=>`<div class="flag"><div><b>${t}</b><p>${d}</p></div><div style="display:flex;gap:8px;align-items:center"><input class="pct" id="fp${i}" type="number" min="0" max="100" value="${p}" aria-label="${t} rollout percent"><input class="sw" id="fs${i}" type="checkbox" ${on?"checked":""} aria-label="${t}"></div></div>`).join("");
+$("pricing").innerHTML=PRODUCTS.map((p,i)=>`<div class="flag"><div><b>${p.name}</b><p>${inr(p.price)}${p.id==="pro_monthly"?" a month":p.id==="pro_yearly"?" a year":" once"} · ${inr(p.price*NET)} net</p></div><input class="sw" id="pp${i}" type="checkbox" checked aria-label="Show ${p.name}"></div>`).join("");
+
+
+const PLACES=[{id:"home",name:"Home banner",monthly:0,rate:12000},{id:"summary",name:"Workout summary card",monthly:0,rate:18000},{id:"trends",name:"Trends tab footer",monthly:0,rate:6000},{id:"crew",name:"Crew tab sponsor",monthly:0,rate:9000}];
+const freeActive=active.filter(u=>u.plan==="free").length;
+PLACES[0].monthly=freeActive*22;PLACES[1].monthly=freeActive*11;PLACES[2].monthly=freeActive*5;PLACES[3].monthly=freeActive*4;
+$("aplace").innerHTML=PLACES.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+$("astart").value=iso(new Date(+today+day));$("aend").value=iso(new Date(+today+31*day));
+const camps=[
+ {brand:"Ironleaf Nutrition",col:"#2f7d4f",place:"home",s:new Date(+today-18*day),e:new Date(+today+12*day),deal:"flat",price:12000,v:14820,c:231,st:"Live"},
+ {brand:"Forge Gym, Velachery",col:"#b4532a",place:"crew",s:new Date(+today-10*day),e:new Date(+today+20*day),deal:"flat",price:8000,v:3110,c:96,st:"Live"},
+ {brand:"Peak Creatine Co.",col:"#3550b8",place:"summary",s:new Date(+today-40*day),e:new Date(+today-10*day),deal:"cpm",price:90,v:9460,c:142,st:"Ended"},
+ {brand:"Strapline Lifting Gear",col:"#6b4aa0",place:"trends",s:new Date(+today+5*day),e:new Date(+today+35*day),deal:"flat",price:5000,v:0,c:0,st:"Scheduled"}];
+const campRev=c=>c.deal==="cpm"?c.v/1000*c.price:c.price;
+let img=null;
+const renderAds=()=>{
+ const live=camps.filter(c=>c.st!=="Draft");const v=live.reduce((a,c)=>a+c.v,0),cl=live.reduce((a,c)=>a+c.c,0),rev=live.filter(c=>c.st!=="Scheduled").reduce((a,c)=>a+campRev(c),0);
+ $("ak").innerHTML=[["Ad revenue, 30 days",inr(rev)],["Views",v.toLocaleString("en-IN")],["Clicks",cl.toLocaleString("en-IN")],["Click rate",(v?cl/v*100:0).toFixed(1)+"%"],["Effective CPM",inr(v?rev/v*1000:0)],["Live campaigns",camps.filter(c=>c.st==="Live").length]].map(([l,x])=>`<div class="k"><span>${l}</span><b class="num">${x}</b></div>`).join("");
+ $("alist").innerHTML=camps.map((c,i)=>`<tr><td><div class="thumb" style="background:${c.col||"#444"}">${c.img?`<img alt="" src="${c.img}">`:esc(c.brand.split(" ").map(w=>w[0]).join("").slice(0,2))}</div></td><td>${esc(c.brand)}</td><td>${esc(PLACES.find(p=>p.id===c.place).name)}</td><td class="num">${fmtDate(c.s)} – ${fmtDate(c.e)}</td><td class="r num">${c.v.toLocaleString("en-IN")}</td><td class="r num">${c.c.toLocaleString("en-IN")}</td><td class="r num">${c.v?(c.c/c.v*100).toFixed(1)+"%":"–"}</td><td class="r num">${inr(campRev(c))}${c.deal==="cpm"?" <small style='color:var(--mute)'>CPM</small>":""}</td><td>${c.st==="Live"||c.st==="Paused"?`<button class="btn" data-t="${i}">${c.st==="Live"?"Pause":"Resume"}</button>`:esc(c.st)}</td></tr>`).join("");
+ $("inv").innerHTML=rows(PLACES.map(p=>{const sold=camps.filter(c=>c.place===p.id&&(c.st==="Live"||c.st==="Scheduled")).length?1:0;return [p.name,p.monthly,p.monthly.toLocaleString("en-IN")+(sold?" · sold":" · open")]}),"var(--band)");
+ $("rate").innerHTML=PLACES.map(p=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span>${p.name}</span><span class="num">${inr(p.rate)} / month</span></div>`).join("")+`<p class="note">Or ₹60–120 per 1,000 views. Below about 5,000 free users, direct deals with local gyms and supplement shops pay better than AdMob.</p>`;
+};
+$("alist").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(!b)return;const c=camps[+b.dataset.t];c.st=c.st==="Live"?"Paused":"Live";renderAds()});
+const adPrev=()=>{$("pbrand").textContent="Sponsored · "+($("abrand").value||"Brand");$("phead").textContent=$("ahead").value;$("pcta").textContent=$("acta").value||"Open";
+ const p=PLACES.find(x=>x.id===$("aplace").value),d=Math.max(1,Math.round((new Date($("aend").value)-new Date($("astart").value))/day));const views=Math.round(p.monthly*d/30*Math.min(1,+$("acap").value/2));
+ const price=+$("aprice").value||0;$("aest").textContent=`About ${views.toLocaleString("en-IN")} views over ${d} days. ${$("adeal").value==="cpm"?"Earns about "+inr(views/1000*price):"Effective CPM "+inr(views?price/views*1000:0)}. Rate card for this slot: ${inr(p.rate)} a month.`};
+["abrand","ahead","acta","aplace","acap","astart","aend","adeal","aprice"].forEach(id=>$(id).addEventListener("input",adPrev));
+const take=f=>{if(!f)return;if(!/^image\/(png|jpeg|webp)$/.test(f.type)){$("aerr").textContent="Use a JPG, PNG or WebP image.";return}
+ if(f.size>500*1024){$("aerr").textContent=`That image is ${Math.round(f.size/1024)} KB. Keep it under 500 KB so it loads fast on mobile data.`;return}
+ const r=new FileReader();r.onload=()=>{img=r.result;$("aerr").textContent="";const im=new Image();im.onload=()=>{const ratio=im.width/im.height;if(ratio<2||ratio>2.8)$("aerr").textContent=`Image is ${im.width} × ${im.height}. It'll be cropped; 1200 × 525 fits best.`};im.src=img;
+  $("drop").innerHTML="";const a=document.createElement("img");a.src=img;a.alt="Uploaded creative";$("drop").append(a);$("pimg").innerHTML="";const b=document.createElement("img");b.src=img;b.alt="";$("pimg").append(b)};r.readAsDataURL(f)};
+$("drop").onclick=()=>$("afile").click();$("drop").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("afile").click()}};
+$("afile").onchange=e=>take(e.target.files[0]);
+$("drop").ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};$("drop").ondragleave=()=>$("drop").classList.remove("over");
+$("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");take(e.dataTransfer.files[0])};
+const addCamp=draft=>{const err=!$("abrand").value.trim()?"Add the brand name.":!img?"Upload the creative image.":!/^https:\/\//.test($("alink").value)?"The link must start with https://.":$("aend").value<=$("astart").value?"End date must be after the start.":!draft&&!($("c1").checked&&$("c2").checked&&$("c3").checked)?"Tick all three checks before scheduling.":"";
+ $("aerr").textContent=err;if(err)return;
+ camps.unshift({brand:$("abrand").value.trim(),img,place:$("aplace").value,s:new Date($("astart").value+"T12:00"),e:new Date($("aend").value+"T12:00"),deal:$("adeal").value,price:+$("aprice").value||0,v:0,c:0,st:draft?"Draft":"Scheduled"});renderAds()};
+$("adForm").addEventListener("submit",e=>{e.preventDefault();addCamp(false)});$("adraft").onclick=()=>addCamp(true);
+adPrev();renderAds();
+
+window.drawSampleMrr=draw;window.samplePreview=preview;
+window.liveAudience=null;
+}
+</script>
 <dialog id="userDlg"><form method="dialog" id="userForm">
   <h2 id="dlgTitle">User</h2>
   <label>Plan</label><select id="dlgPlan"><option value="beta">Beta (all features, free during beta)</option>
@@ -127,18 +473,19 @@
   <label>Paid until (blank = no end date)</label><input type="date" id="dlgUntil">
   <label>Role</label><select id="dlgRole"><option value="user">User</option><option value="admin">Admin</option></select>
   <label>Note (only admins see this)</label><textarea id="dlgNote" rows="2" style="width:100%"></textarea>
-  <p class="row"><button value="save" id="dlgSave">Save</button><button value="cancel" class="ghost" formnovalidate>Cancel</button>
+  <p class="drow"><button value="save" id="dlgSave">Save</button><button value="cancel" class="ghost" formnovalidate>Cancel</button>
     <span class="spacer"></span><button value="delete" class="danger" id="dlgDelete" type="button">Delete account</button></p>
 </form></dialog>
 
 <dialog id="inviteDlg"><form method="dialog">
   <h2>New invite</h2>
   <label>Code</label><input id="invCode" style="width:100%">
+  <label>Email (optional: we email them the code and download link)</label><input id="invEmail" type="email" placeholder="name@example.com" style="width:100%" autocomplete="off">
   <label>Plan they get</label><select id="invPlan"><option value="beta">Beta</option><option value="free">Free</option><option value="paid">Paid</option></select>
   <label>How many people can use it</label><input id="invUses" type="number" min="1" value="1">
   <label>Expires (optional)</label><input id="invExp" type="date">
   <label>Note (who it's for)</label><input id="invNote" style="width:100%">
-  <p class="row"><button value="create" id="invCreate">Create</button><button value="cancel" class="ghost">Cancel</button></p>
+  <p class="drow"><button value="create" id="invCreate">Create</button><button value="cancel" class="ghost">Cancel</button></p>
 </form></dialog>
 
 <dialog id="releaseDlg"><form method="dialog">
@@ -147,9 +494,9 @@
   <label>Version name</label><input id="relName" placeholder="0.4">
   <label>Version code (a whole number, higher than the last)</label><input id="relCode" type="number" min="1">
   <label>What's new (testers see this)</label><textarea id="relNotes" rows="3" style="width:100%"></textarea>
-  <label class="row" style="margin-top:12px"><input type="checkbox" id="relRequired"> Required: older versions must update to keep using the app</label>
+  <label class="chk" style="margin-top:12px"><input type="checkbox" id="relRequired"> Required: older versions must update to keep using the app</label>
   <p id="relStatus" class="small"></p>
-  <p class="row"><button value="publish" id="relPublish">Publish</button><button value="cancel" class="ghost" formnovalidate>Cancel</button></p>
+  <p class="drow"><button value="publish" id="relPublish">Publish</button><button value="cancel" class="ghost" formnovalidate>Cancel</button></p>
 </form></dialog>
 
 <div class="toast" id="toast"></div>
@@ -170,13 +517,13 @@ const ago = d => { if(!d) return "never"; const s=(Date.now()-new Date(d))/1000;
   return s<3600 ? Math.max(1,Math.round(s/60))+" min ago" : s<86400 ? Math.round(s/3600)+" h ago" : Math.round(s/86400)+" d ago"; };
 const kb = b => b==null ? "–" : (b/1024).toFixed(0)+" KB";
 
-let sb, me, users=[], invites=[], uploads=[], releases=[], planTab="all";
+let sb, me, users=[], invites=[], uploads=[], releases=[], planTab="all", settings={};
 const LATEST_APK = "crewchallenge-latest.apk";
 const apkLink = path => (PROJECT_URL || store.get("sw.url")) + "/storage/v1/object/public/releases/" + path;
 
 function start(){
   const url = PROJECT_URL || store.get("sw.url"), key = ANON_KEY || store.get("sw.key");
-  if(!url || !key){ show("setup"); return; }
+  if(!url || !key){ show("cfg"); return; }
   sb = supabase.createClient(url, key, { auth: { persistSession:true, storageKey:"sw.admin" } });
   sb.auth.getSession().then(({data}) => data.session ? enter() : show("login"));
 }
@@ -187,7 +534,7 @@ $("saveCfg").onclick = () => {
   if(key.length < 40) return $("cfgErr").textContent="That key looks too short.";
   if(key.startsWith("sb_secret_")) return $("cfgErr").textContent="That's the secret key. Use the publishable key.";
   try { if(JSON.parse(atob(key.split(".")[1])).role === "service_role") return $("cfgErr").textContent="That's the service_role key. Use the publishable key."; } catch {}
-  store.set("sw.url", url); store.set("sw.key", key); show("setup", false); start();
+  store.set("sw.url", url); store.set("sw.key", key); show("cfg", false); start();
 };
 $("resetCfg").onclick = e => { e.preventDefault(); store.del("sw.url"); store.del("sw.key"); location.reload(); };
 
@@ -210,7 +557,27 @@ async function enter(){
   const { data:prof } = await sb.from("profiles").select("*").eq("id", user.id).single();
   $("who").textContent = user.email; show("signout");
   if(!prof || prof.role !== "admin"){ show("notAdmin"); return; }
-  me = prof; show("app"); await loadAll();
+  me = prof; show("app"); show("nav"); route(); await loadAll();
+}
+
+const VIEWS = ["overview","users","invites","releases","training","revenue","ads","messages","config","setup"];
+function route(){
+  const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : "overview";
+  VIEWS.forEach(n => $("v-"+n).classList.toggle("on", n===v));
+  document.querySelectorAll("#nav a").forEach(t => t.getAttribute("href")==="#"+v ? t.setAttribute("aria-current","page") : t.removeAttribute("aria-current"));
+  if(v==="overview" && window.drawSampleMrr) window.drawSampleMrr();
+  requestAnimationFrame(() => window.scrollTo(0, 0));
+}
+window.addEventListener("hashchange", route);
+// Small screens show tables as stacked cards; give each cell its column name.
+function labelCells(){
+  document.querySelectorAll("table.stack").forEach(t => {
+    const heads = [...t.querySelectorAll("thead th")].map(th => th.textContent);
+    t.querySelectorAll("tbody tr").forEach(tr => [...tr.children].forEach((td,i) => {
+      if(heads[i]) td.dataset.l = heads[i];
+      if(td.childNodes.length > 1 && !td.querySelector(":scope > .cellw")){ const w = document.createElement("div"); w.className = "cellw"; w.append(...td.childNodes); td.append(w); }
+    }));
+  });
 }
 
 async function loadAll(){
@@ -225,15 +592,41 @@ async function loadAll(){
   for(const r of [u,i,s,up]) if(r.error){ toast(r.error.message); console.error(r.error); }
   users = u.data || []; invites = i.data || []; uploads = up.data || [];
   $("inviteOnly").checked = !!s.data?.invite_only;
-  renderStats(); renderUsers(); renderInvites(); renderUploads(); renderReleases();
+  settings = s.data || {};
+  renderStats(); renderUsers(); renderInvites(); renderUploads(); renderReleases(); labelCells();
 }
 
 function renderStats(){
-  const week = Date.now() - 7*86400e3, n = p => users.filter(p).length;
-  const items = [["Users", users.length], ["Beta", n(u=>u.plan==="beta")], ["Free", n(u=>u.plan==="free")], ["Paid", n(u=>u.plan==="paid")],
-    ["Active 7 days", n(u=>u.last_seen_at && new Date(u.last_seen_at) > week)], ["Sharing training", n(u=>u.share_training)],
-    ["Recordings", uploads.length + (uploads.length===1000 ? "+" : "")]];
-  $("stats").innerHTML = items.map(([l,v]) => `<div class="stat"><span class="small">${l}</span><b>${v}</b></div>`).join("");
+  const now = Date.now(), week = now - 7*86400e3, month = now - 30*86400e3, n = p => users.filter(p).length;
+  const active7 = n(u=>u.last_seen_at && new Date(u.last_seen_at) > week), active30 = n(u=>u.last_seen_at && new Date(u.last_seen_at) > month);
+  const latest = releases[0], onLatest = latest ? n(u => u.platform==="android" && u.app_version===latest.version_name) : 0;
+  const newWeek = n(u => new Date(u.created_at) > week);
+  $("finding").textContent = `${users.length} ${users.length===1 ? "tester" : "testers"} on Crew Challenge, ${active7} active this week`;
+  $("sub").textContent = `${n(u=>u.plan==="beta")} on beta, ${n(u=>u.plan==="free")} on free and ${n(u=>u.plan==="paid")} on paid. `
+    + `${n(u=>u.share_training)} share training data` + (latest ? `; ${onLatest} on the latest version (${latest.version_name}).` : ".");
+  const kp = [["Users", users.length, newWeek ? `+${newWeek} this week` : "none new this week", newWeek ? "up" : ""],
+    ["Beta", n(u=>u.plan==="beta"), "all features, free", ""], ["Free", n(u=>u.plan==="free"), "sees ads", ""],
+    ["Paid", n(u=>u.plan==="paid"), "set by hand for now", ""],
+    ["Active, 7 days", active7, users.length ? Math.round(active7/users.length*100)+"% of accounts" : "", ""],
+    ["Active, 30 days", active30, "", ""],
+    ["Sharing training", n(u=>u.share_training), uploads.length + (uploads.length===1000 ? "+" : "") + " recordings", ""],
+    ["Pending invites", invites.filter(i => i.uses < i.max_uses && (!i.expires_at || new Date(i.expires_at) > now)).length, "", ""]];
+  $("kpis").innerHTML = kp.map(([l,v,c,cl]) => `<div class="k"><span>${l}</span><b class="num">${v}</b><i class="${cl}">${esc(c)}</i></div>`).join("");
+  const bars = (arr, col) => { const m = Math.max(1, ...arr.map(a => a[1]));
+    return arr.map(([l,v,c]) => `<div class="row"><span>${esc(l)}</span><div class="bar"><i style="width:${v/m*100}%;background:${c||col}"></i></div><span class="num">${v}</span></div>`).join("") || '<p class="small">Nothing yet.</p>'; };
+  $("split").innerHTML = bars([["Beta", n(u=>u.plan==="beta"), "#3550b8"], ["Free", n(u=>u.plan==="free"), "var(--free)"], ["Paid", n(u=>u.plan==="paid"), "var(--mag)"]]);
+  const ver = {}; users.forEach(u => { const k = u.app_version ? `${u.platform||"?"} ${u.app_version}` : "Not opened yet"; ver[k] = (ver[k]||0)+1; });
+  $("versions").innerHTML = bars(Object.entries(ver).sort((a,b) => b[1]-a[1]), "var(--band)");
+  const weeks = []; for(let w=7; w>=0; w--){ const end = now - w*7*86400e3, st = end - 7*86400e3;
+    weeks.push([w===0 ? "This week" : w===1 ? "Last week" : new Date(st).toLocaleDateString("en-GB",{day:"numeric",month:"short"}), n(u => { const t = +new Date(u.created_at); return t > st && t <= end; })]); }
+  $("signups").innerHTML = bars(weeks, "var(--band)");
+  const req = releases.find(r => r.min_version_code);
+  $("minv").textContent = req ? `${req.version_name} (code ${req.min_version_code})` : "None: every version may run";
+  $("consentV").textContent = settings.consent_version || "–";
+  const aud = { all: () => users.length, free: () => n(u=>u.plan==="free"), paid: () => n(u=>u.plan==="paid"), beta: () => n(u=>u.plan==="beta"),
+    admin: () => n(u=>u.role==="admin"), lapsed: () => n(u => !u.last_seen_at || new Date(u.last_seen_at) < now - 14*86400e3) };
+  window.liveAudience = k => (aud[k] || aud.all)();
+  if(window.samplePreview) window.samplePreview();
 }
 
 function renderUsers(){
@@ -255,6 +648,8 @@ function renderUsers(){
     <td>${u.share_training ? `On · ${count[u.id]||0} sets` : '<span class="small">Off</span>'}
       <div class="small">${u.consent_at ? `Agreed ${fmtDate(u.consent_at)} (${esc(u.consent_version)})` : "Not agreed yet"}${u.left_beta_at ? ` · left beta ${fmtDate(u.left_beta_at)}` : ""}</div></td>
     <td><button class="ghost" data-id="${u.id}">Edit</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No users here.</td></tr>`;
+  $("ucap").textContent = `${rows.length} of ${users.length} accounts`;
+  labelCells();
   $("users").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => editUser(users.find(u => u.id===b.dataset.id)));
 }
 $("search").oninput = renderUsers;
@@ -296,9 +691,12 @@ $("exportCsv").onclick = () => {
 // Invites
 function renderInvites(){
   $("invites").innerHTML = invites.map(i => `<tr><td><b>${esc(i.code)}</b></td><td><span class="pill ${i.plan}">${i.plan}</span></td>
-    <td>${i.uses} / ${i.max_uses}</td><td>${i.expires_at ? fmtDate(i.expires_at) : "–"}</td><td>${esc(i.note||"")}</td>
-    <td class="row"><button class="ghost" data-copy="${esc(i.code)}">Copy message</button><button class="danger" data-del="${esc(i.code)}">Delete</button></td></tr>`).join("")
-    || `<tr><td colspan="6" class="muted">No invites yet.</td></tr>`;
+    <td>${i.uses} / ${i.max_uses}</td><td>${i.expires_at ? fmtDate(i.expires_at) : "–"}</td><td>${i.email ? esc(i.email) + "<br><span class=\"small " + (i.send_error ? "" : "muted") + "\">" + (i.send_error ? "Not sent: " + esc(i.send_error) : i.sent_at ? "Sent " + fmtDate(i.sent_at) : "Not sent yet") + "</span>" : "–"}</td><td>${esc(i.note||"")}</td>
+    <td><div class="drow">${i.email ? `<button class="ghost" data-send="${esc(i.code)}">${i.sent_at ? "Resend" : "Email it"}</button>` : ""}<button class="ghost" data-copy="${esc(i.code)}">Copy message</button><button class="danger" data-del="${esc(i.code)}">Delete</button></div></td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">No invites yet.</td></tr>`;
+  $("invites").querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
+    b.disabled = true; await sendInvite(b.dataset.send); b.disabled = false;
+  });
   $("invites").querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
     const link = releases.length ? ` Download the Android app: ${apkLink(LATEST_APK)} (allow installs from your browser when asked).` : "";
     const msg = `You're invited to the Crew Challenge beta.${link} Open the app, sign in with your email and enter invite code ${b.dataset.copy}.`;
@@ -312,17 +710,29 @@ function renderInvites(){
 }
 $("newInvite").onclick = () => {
   const r = () => Math.random().toString(36).slice(2,6).toUpperCase();
-  $("invCode").value = "SW-" + r(); $("invUses").value = 1; $("invExp").value = ""; $("invNote").value = ""; $("invPlan").value = "beta";
+  $("invCode").value = "SW-" + r(); $("invEmail").value = ""; $("invUses").value = 1; $("invExp").value = ""; $("invNote").value = ""; $("invPlan").value = "beta";
   $("inviteDlg").showModal();
 };
 $("inviteDlg").addEventListener("close", async () => {
   if($("inviteDlg").returnValue !== "create") return;
-  const exp = $("invExp").value;
-  const { error } = await sb.from("invites").insert({ code:$("invCode").value.trim().toUpperCase(), plan:$("invPlan").value,
+  const exp = $("invExp").value, code = $("invCode").value.trim().toUpperCase(), email = $("invEmail").value.trim().toLowerCase();
+  if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("That email address doesn't look right; invite not created.");
+  const { error } = await sb.from("invites").insert({ code, email: email || null, plan:$("invPlan").value,
     max_uses: Math.max(1, +$("invUses").value || 1), expires_at: exp ? new Date(exp+"T23:59:59").toISOString() : null,
     note:$("invNote").value.trim() || null, created_by: me.id });
-  error ? toast(error.message.includes("check") ? "Codes use A–Z, 0–9 and dashes, 4–32 characters." : error.message) : (toast("Invite created"), loadAll());
+  if(error) return toast(error.message.includes("check") ? "Codes use A–Z, 0–9 and dashes, 4–32 characters." : error.message);
+  if(email) await sendInvite(code); else { toast("Invite created"); loadAll(); }
 });
+async function sendInvite(code){
+  toast("Sending the invite email…");
+  const { data, error } = await sb.functions.invoke("send-invite", { body: { code } });
+  let msg = data && data.ok ? `Invite emailed to ${data.to}` : null;
+  if(!msg){
+    msg = "Invite saved, but the email wasn't sent";
+    try { const b = error && error.context ? await error.context.json() : data; if(b && b.error) msg += ": " + b.error; } catch {}
+  }
+  toast(msg); loadAll();
+}
 $("inviteOnly").onchange = async e => {
   const { error } = await sb.rpc("admin_set_invite_only", { p_on:e.target.checked });
   error ? (toast(error.message), e.target.checked = !e.target.checked) : toast(e.target.checked ? "Invite only is on" : "Anyone can sign up now");
@@ -410,5 +820,6 @@ $("relPublish").onclick = async e => {
 
 start();
 </script>
+
 </body>
 </html>
