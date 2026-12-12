@@ -766,7 +766,7 @@ function renderUploads(){
   $("uploads").innerHTML = rows.slice(0, 300).map(x => `<tr><td>${fmtDate(x.recorded_at || x.created_at)}</td>
     <td>${esc(byId[x.user_id]?.display_name || byId[x.user_id]?.email || "–")}</td><td>${esc(x.exercise_name || x.exercise_id || "–")}</td>
     <td>${x.reps ?? "–"}</td><td>${x.counted ?? "–"}${x.reps!=null && x.counted!=null && x.reps!==x.counted ? ` <span class="small">(${x.counted-x.reps>0?"+":""}${x.counted-x.reps})</span>`:""}</td>
-    <td>${kb(x.bytes)}</td><td><button class="ghost" data-path="${esc(x.path)}">Download</button></td></tr>`).join("")
+    <td>${kb(x.bytes)}${x.used_at ? ` <span class="small" title="Used for tuning ${fmtDate(x.used_at)}: the tester can't delete it">· used</span>` : ""}</td><td><button class="ghost" data-path="${esc(x.path)}">Download</button></td></tr>`).join("")
     || `<tr><td colspan="7" class="muted">No shared recordings yet.</td></tr>`;
   $("uploadsMore").textContent = rows.length > 300 ? `Showing 300 of ${rows.length}. Download zip includes all ${rows.length}.` : "";
   $("uploads").querySelectorAll("[data-path]").forEach(b => b.onclick = async () => {
@@ -779,14 +779,22 @@ $("zipBtn").onclick = async () => {
   const rows = shownUploads(); if(!rows.length) return toast("Nothing to download");
   $("zipBtn").disabled = true; const zip = new JSZip(); let done = 0;
   const index = ["file,user_id,exercise_id,exercise_name,reps,counted,recorded_at,platform,app_version"];
+  const got = [];
   for(const x of rows){
     const { data, error } = await sb.storage.from("training").download(x.path);
-    if(!error){ zip.file(x.path, data); index.push([x.path, x.user_id, x.exercise_id, `"${(x.exercise_name||"").replace(/"/g,'""')}"`, x.reps, x.counted, x.recorded_at, x.platform, x.app_version].join(",")); }
+    if(!error){ got.push(x); zip.file(x.path, data); index.push([x.path, x.user_id, x.exercise_id, `"${(x.exercise_name||"").replace(/"/g,'""')}"`, x.reps, x.counted, x.recorded_at, x.platform, x.app_version].join(",")); }
     $("zipBtn").textContent = `Downloading ${++done}/${rows.length}…`;
   }
   zip.file("index.csv", index.join("\n"));
   const blob = await zip.generateAsync({ type:"blob" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `crewchallenge-training-${new Date().toISOString().slice(0,10)}.zip`; a.click();
+  // Downloaded for tuning = used: testers can no longer delete these during the beta (0.6).
+  const fresh = got.filter(x => !x.used_at);
+  if(fresh.length){
+    const { data: n, error } = await sb.rpc("admin_mark_training_used", { p_ids: fresh.map(x => x.id) });
+    if(error) toast("Downloaded, but couldn't mark as used: " + error.message);
+    else { const now = new Date().toISOString(); fresh.forEach(x => x.used_at = now); toast(`${n} recording${n===1?"":"s"} marked as used for tuning`); renderUploads(); }
+  }
   $("zipBtn").disabled = false; $("zipBtn").textContent = "Download zip";
 };
 
