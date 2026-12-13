@@ -336,8 +336,9 @@ textarea.f{min-height:90px;resize:vertical}
   <ol class="steps">
    <li data-done="1"><b>Accounts and plans</b>Email-code sign-in on Supabase, invite codes, beta / free / paid plans. Feeds Users, Invites and the live counts on Overview.</li>
    <li data-done="1"><b>Releases and in-app updates</b>APKs in Supabase storage; the app checks for updates at launch. Feeds Releases and Minimum version.</li>
-   <li data-done="1"><b>Shared training data</b>Set recordings from testers who agreed to share. Feeds Training data.</li>
-   <li data-done="1"><b>Invite emails</b>The send-invite function emails the code and link through Brevo. Needs the BREVO_API_KEY secret in Supabase.</li>
+   <li data-done="1"><b>Shared training data</b>Set recordings from testers who agreed to share. Each one is checked on the phone and on the server (migration 0007), lands as Unreviewed, and only approved ones go into a tuning batch, at most 20% from one tester. Feeds Training data.</li>
+   <li data-done="1"><b>Invite requests from the website</b>The website's request form saves name, email and phone (migration 0006), with a daily cap and a spam trap. Approving one makes a one-use beta invite. Feeds Requests.</li>
+   <li><b>Invite emails</b>The send-invite function emails the code and link through Brevo, and Brevo also sends the sign-in codes. Brevo paused sending on 12 Dec while it reviews the new account; until it's approved, invites and sign-in codes don't arrive. Then verify a sending domain and set INVITE_FROM.</li>
    <li><b>Google Play billing</b>Products in Play Console (monthly, yearly, lifetime). The app reports purchases to Supabase. Turns Paid from hand-set into real.</li>
    <li><b>Real-time developer notifications</b>Google Play posts every purchase, renewal, refund and cancel to a Supabase function. Feeds Revenue, MRR and transactions.</li>
    <li><b>Usage events</b>The app reports feature use, sync failures and crashes (counts only). Feeds Feature use, Health and the funnel.</li>
