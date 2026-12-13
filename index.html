@@ -189,9 +189,10 @@ td.r,th.r{text-align:right}
 </section>
 <section class="view" id="v-training">
  <div class="p">
-  <h2>Shared training data<span class="badge live">Live</span></h2><p class="cap">Set recordings from testers who agreed to share. Each file is one set at 50 Hz with the reps they logged.</p>
-  <div class="bar2"><select id="exFilter" aria-label="Exercise"><option value="">All exercises</option></select><select id="userFilter" aria-label="User"><option value="">All users</option></select><button id="zipBtn">Download zip</button></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>User</th><th>Exercise</th><th>Logged</th><th>Watch</th><th>Size</th><th></th></tr></thead><tbody id="uploads"></tbody></table></div>
+  <h2>Shared training data<span class="badge live">Live</span></h2><p class="cap">Set recordings from testers who agreed to share. Each file is one set at 50 Hz with the reps they logged. New recordings wait here as Unreviewed; only approved ones go into a tuning batch, and no tester can be more than 20% of a batch (or 25 recordings).</p>
+  <div class="bar2"><select id="stFilter" aria-label="Review"><option value="unreviewed">Unreviewed</option><option value="flagged">Flagged</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="">All</option></select><select id="exFilter" aria-label="Exercise"><option value="">All exercises</option></select><select id="userFilter" aria-label="User"><option value="">All users</option></select></div>
+  <div class="bar2"><button class="ghost" id="selAll">Select shown</button><button id="approveSel">Approve selected</button><button class="ghost" id="approveClean">Approve shown without flags</button><button class="ghost" id="rejectSel">Reject selected</button><button id="zipBtn">Download tuning batch</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th></th><th>When</th><th>User</th><th>Exercise</th><th>Logged</th><th>Watch</th><th>Review</th><th>Size</th><th></th></tr></thead><tbody id="uploads"></tbody></table></div>
   <p id="uploadsMore" class="small"></p>
  </div>
 </section>
@@ -790,10 +791,26 @@ $("inviteOnly").onchange = async e => {
 };
 
 // Training data
+const FLAG_TEXT = { count_far_off:"count far off", length_vs_reps:"length doesn't fit reps", sample_rate:"odd sample rate", burst:"burst of uploads", zero_reps:"0 reps" };
+const picked = new Set();
 function shownUploads(){
-  const ex = $("exFilter").value, uid = $("userFilter").value;
-  return uploads.filter(x => (!ex || x.exercise_id===ex) && (!uid || x.user_id===uid));
+  const ex = $("exFilter").value, uid = $("userFilter").value, st = $("stFilter").value;
+  return uploads.filter(x => (!ex || x.exercise_id===ex) && (!uid || x.user_id===uid)
+    && (!st || (st === "flagged" ? (x.flags||[]).length && (x.review_status||"unreviewed") === "unreviewed" : (x.review_status||"unreviewed") === st)));
 }
+async function review(ids, status){
+  if(!ids.length) return toast("Nothing selected");
+  const { data: n, error } = await sb.rpc("admin_review_training", { p_ids: ids, p_status: status });
+  if(error) return toast(error.message);
+  const now = new Date().toISOString();
+  uploads.forEach(x => { if(ids.includes(x.id) && !x.used_at){ x.review_status = status; x.reviewed_at = now; } });
+  picked.clear(); toast(`${n} recording${n===1?"":"s"} ${status}`); renderUploads();
+}
+$("stFilter").onchange = () => { picked.clear(); renderUploads(); };
+$("selAll").onclick = () => { shownUploads().slice(0, 300).forEach(x => picked.add(x.id)); renderUploads(); };
+$("approveSel").onclick = () => review([...picked], "approved");
+$("rejectSel").onclick = () => review([...picked], "rejected");
+$("approveClean").onclick = () => review(shownUploads().filter(x => !(x.flags||[]).length && !x.used_at).map(x => x.id), "approved");
 function renderUploads(){
   const byId = Object.fromEntries(users.map(u => [u.id, u]));
   const keepEx = $("exFilter").value, keepU = $("userFilter").value;
@@ -803,12 +820,14 @@ function renderUploads(){
   $("userFilter").innerHTML = `<option value="">All users</option>` + us.map(id => `<option value="${id}">${esc(byId[id]?.email || id)}</option>`).join("");
   $("exFilter").value = keepEx; $("userFilter").value = keepU;
   const rows = shownUploads();
-  $("uploads").innerHTML = rows.slice(0, 300).map(x => `<tr><td>${fmtDate(x.recorded_at || x.created_at)}</td>
+  $("uploads").innerHTML = rows.slice(0, 300).map(x => `<tr><td><input type="checkbox" data-pick="${x.id}" ${picked.has(x.id)?"checked":""} ${x.used_at?"disabled":""} aria-label="Select"></td><td>${fmtDate(x.recorded_at || x.created_at)}</td>
     <td>${esc(byId[x.user_id]?.display_name || byId[x.user_id]?.email || "–")}</td><td>${esc(x.exercise_name || x.exercise_id || "–")}</td>
     <td>${x.reps ?? "–"}</td><td>${x.counted ?? "–"}${x.reps!=null && x.counted!=null && x.reps!==x.counted ? ` <span class="small">(${x.counted-x.reps>0?"+":""}${x.counted-x.reps})</span>`:""}</td>
+    <td>${esc(x.review_status || "unreviewed")}${(x.flags||[]).map(f => ` <span class="badge" title="Server flag">${esc(FLAG_TEXT[f] || f)}</span>`).join("")}</td>
     <td>${kb(x.bytes)}${x.used_at ? ` <span class="small" title="Used for tuning ${fmtDate(x.used_at)}: the tester can't delete it">· used</span>` : ""}</td><td><button class="ghost" data-path="${esc(x.path)}">Download</button></td></tr>`).join("")
-    || `<tr><td colspan="7" class="muted">No shared recordings yet.</td></tr>`;
+    || `<tr><td colspan="9" class="muted">Nothing here.</td></tr>`;
   $("uploadsMore").textContent = rows.length > 300 ? `Showing 300 of ${rows.length}. Download zip includes all ${rows.length}.` : "";
+  $("uploads").querySelectorAll("[data-pick]").forEach(c => c.onchange = () => { c.checked ? picked.add(c.dataset.pick) : picked.delete(c.dataset.pick); });
   $("uploads").querySelectorAll("[data-path]").forEach(b => b.onclick = async () => {
     const { data, error } = await sb.storage.from("training").createSignedUrl(b.dataset.path, 120, { download:true });
     error ? toast(error.message) : (location.href = data.signedUrl);
@@ -816,13 +835,18 @@ function renderUploads(){
 }
 $("exFilter").onchange = renderUploads; $("userFilter").onchange = renderUploads;
 $("zipBtn").onclick = async () => {
-  const rows = shownUploads(); if(!rows.length) return toast("Nothing to download");
+  // Approved, unused recordings only, capped per tester by the server (0.8).
+  const { data: batch, error: be } = await sb.rpc("admin_training_batch", { p_limit: 500 });
+  if(be) return toast(be.message);
+  const ex = $("exFilter").value, uid = $("userFilter").value;
+  const rows = (batch || []).filter(x => (!ex || x.exercise_id===ex) && (!uid || x.user_id===uid));
+  if(!rows.length) return toast("No approved recordings waiting. Approve some first.");
   $("zipBtn").disabled = true; const zip = new JSZip(); let done = 0;
-  const index = ["file,user_id,exercise_id,exercise_name,reps,counted,recorded_at,platform,app_version"];
+  const index = ["file,user_id,exercise_id,exercise_name,reps,counted,recorded_at,platform,app_version,sha256,duration_s,sample_hz"];
   const got = [];
   for(const x of rows){
     const { data, error } = await sb.storage.from("training").download(x.path);
-    if(!error){ got.push(x); zip.file(x.path, data); index.push([x.path, x.user_id, x.exercise_id, `"${(x.exercise_name||"").replace(/"/g,'""')}"`, x.reps, x.counted, x.recorded_at, x.platform, x.app_version].join(",")); }
+    if(!error){ got.push(x); zip.file(x.path, data); index.push([x.path, x.user_id, x.exercise_id, `"${(x.exercise_name||"").replace(/"/g,'""')}"`, x.reps, x.counted, x.recorded_at, x.platform, x.app_version, x.content_sha256, x.duration_s, x.sample_hz].join(",")); }
     $("zipBtn").textContent = `Downloading ${++done}/${rows.length}…`;
   }
   zip.file("index.csv", index.join("\n"));
@@ -833,9 +857,9 @@ $("zipBtn").onclick = async () => {
   if(fresh.length){
     const { data: n, error } = await sb.rpc("admin_mark_training_used", { p_ids: fresh.map(x => x.id) });
     if(error) toast("Downloaded, but couldn't mark as used: " + error.message);
-    else { const now = new Date().toISOString(); fresh.forEach(x => x.used_at = now); toast(`${n} recording${n===1?"":"s"} marked as used for tuning`); renderUploads(); }
+    else { const now = new Date().toISOString(); const ids = new Set(fresh.map(x => x.id)); uploads.forEach(x => { if(ids.has(x.id)) x.used_at = now; }); toast(`${n} recording${n===1?"":"s"} marked as used for tuning`); renderUploads(); }
   }
-  $("zipBtn").disabled = false; $("zipBtn").textContent = "Download zip";
+  $("zipBtn").disabled = false; $("zipBtn").textContent = "Download tuning batch";
 };
 
 // Releases
