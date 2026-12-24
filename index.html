@@ -75,9 +75,10 @@ dialog :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:44p
  <div class="wrap">
   <h1 id="finding">Crew Challenge admin</h1>
   <p id="sub">Testers, invites, releases and shared training data, live from Supabase.</p>
+  <a id="repTop" class="hidden" href="#reports" style="display:inline-block;margin-top:8px;padding:6px 0;color:#fff;font-weight:600"></a>
   <div class="who"><span id="who"></span><button id="signout" class="hidden">Sign out</button></div>
   <nav class="tabs hidden" id="nav" aria-label="Sections">
-   <a href="#overview">Overview</a><a href="#users">Users</a><a href="#invites">Invites</a><a href="#requests">Requests</a><a href="#releases">Releases</a><a href="#training">Training data</a><a href="#revenue">Revenue</a><a href="#ads">Ads</a><a href="#messages">Messages &amp; promos</a><a href="#config">Flags &amp; config</a><a href="#setup">Going live</a>
+   <a href="#overview">Overview</a><a href="#users">Users</a><a href="#invites">Invites</a><a href="#requests">Requests</a><a href="#reports">Reports<span class="cnt hidden" id="repCnt"></span></a><a href="#releases">Releases</a><a href="#training">Training data</a><a href="#revenue">Revenue</a><a href="#ads">Ads</a><a href="#messages">Messages &amp; promos</a><a href="#config">Flags &amp; config</a><a href="#setup">Going live</a>
   </nav>
  </div>
 </header>
@@ -178,6 +179,29 @@ td.r,th.r{text-align:right}
   <h2>Invite requests<span class="badge live">Live</span></h2><p class="cap">People who asked for an invite on the website. Approve creates a one-use beta invite for that email and sends it. Nothing is sent until you approve.</p>
   <div class="bar2"><label class="chk" style="margin:0"><input type="checkbox" id="requestsOpen">Accept requests on the website</label><label style="display:flex;gap:6px;align-items:center;margin:0">Daily limit <input id="reqCap" type="number" min="0" max="1000" style="width:5em"></label><span style="flex:1"></span><span class="chips" id="reqTabs"></span></div>
   <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Asked</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div>
+ </div>
+</section>
+<style>
+.cnt{display:inline-block;margin-left:7px;min-width:20px;text-align:center;font:600 12px/20px "Red Hat Text",sans-serif;padding:0 6px;border-radius:10px;background:var(--mag);color:#fff}
+.reps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22em),1fr));gap:12px;align-items:start}
+.rep{border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
+.rep h3{font-size:18px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.rep h3 .pill{flex:none}.rep p{margin:4px 0 0}.rep .note{color:var(--ink)}.rep .note{background:var(--bg);border-radius:8px;padding:8px 10px;margin:10px 0}
+.rep .shared{margin-top:10px}.rep .shared div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}.rep .shared div span:last-child{white-space:nowrap}
+.rep .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:8px;margin-top:12px}.rep .acts button{min-height:44px}
+.words{display:flex;flex-wrap:wrap;gap:8px}.words button{min-height:44px;border-radius:22px;font-weight:500}
+.addw{display:flex;gap:8px;margin-bottom:12px;max-width:26em}.addw input{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}
+</style>
+<section class="view" id="v-reports">
+ <div class="p">
+  <h2>Reports<span class="badge live">Live</span></h2><p class="cap">People reported in the crew. Dismiss closes one report. Suspend closes every open report on that person and stops their crew access; their account and workouts stay.</p>
+  <div class="bar2"><span class="chips" id="repTabs"></span></div>
+  <div class="reps" id="reports"></div>
+ </div>
+ <div class="p" style="margin-top:12px">
+  <h2>Blocked words<span class="badge live">Live</span></h2><p class="cap">Refused in crew names, workout titles, routines and challenges. In a crew name the word is caught even inside a longer word, so avoid very short ones. Names already in use aren't changed.</p>
+  <form class="addw" id="wordForm"><input id="wordNew" maxlength="40" autocomplete="off" placeholder="Add a word" aria-label="Word to block"><button>Add</button></form>
+  <div class="words" id="words"></div>
  </div>
 </section>
 <section class="view" id="v-releases">
@@ -338,6 +362,7 @@ textarea.f{min-height:90px;resize:vertical}
    <li data-done="1"><b>Releases and in-app updates</b>APKs in Supabase storage; the app checks for updates at launch. Feeds Releases and Minimum version.</li>
    <li data-done="1"><b>Shared training data</b>Set recordings from testers who agreed to share. Each one is checked on the phone and on the server (migration 0007), lands as Unreviewed, and only approved ones go into a tuning batch, at most 20% from one tester. Feeds Training data.</li>
    <li data-done="1"><b>Invite requests from the website</b>The website's request form saves name, email and phone (migration 0006), with a daily cap and a spam trap. Approving one makes a one-use beta invite. Feeds Requests.</li>
+   <li data-done="1"><b>Crew reports</b>People report someone from Friends, the feed or a challenge. Feeds Reports, along with the blocked words (migrations 0008 and 0013).</li>
    <li><b>Invite emails</b>The send-invite function emails the code and link through Brevo, and Brevo also sends the sign-in codes. Brevo paused sending on 12 Dec while it reviews the new account; until it's approved, invites and sign-in codes don't arrive. Then verify a sending domain and set INVITE_FROM.</li>
    <li><b>Google Play billing</b>Products in Play Console (monthly, yearly, lifetime). The app reports purchases to Supabase. Turns Paid from hand-set into real.</li>
    <li><b>Real-time developer notifications</b>Google Play posts every purchase, renewal, refund and cancel to a Supabase function. Feeds Revenue, MRR and transactions.</li>
@@ -570,12 +595,13 @@ async function enter(){
   me = prof; show("app"); show("nav"); route(); await loadAll();
 }
 
-const VIEWS = ["overview","users","invites","requests","releases","training","revenue","ads","messages","config","setup"];
+const VIEWS = ["overview","users","invites","requests","reports","releases","training","revenue","ads","messages","config","setup"];
 function route(){
   const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : "overview";
   VIEWS.forEach(n => $("v-"+n).classList.toggle("on", n===v));
   document.querySelectorAll("#nav a").forEach(t => t.getAttribute("href")==="#"+v ? t.setAttribute("aria-current","page") : t.removeAttribute("aria-current"));
   if(v==="overview" && window.drawSampleMrr) window.drawSampleMrr();
+  const tab = document.querySelector("#nav a[aria-current]"); if(tab) $("nav").scrollLeft = tab.offsetLeft - $("nav").offsetLeft - 40;
   requestAnimationFrame(() => window.scrollTo(0, 0));
 }
 window.addEventListener("hashchange", route);
@@ -618,6 +644,7 @@ async function loadAll(){
   settings = s.data || {};
   $("requestsOpen").checked = settings.requests_open !== false; $("reqCap").value = settings.requests_daily_cap ?? 30;
   renderStats(); renderUsers(); renderInvites(); renderRequests(); renderUploads(); renderReleases(); labelCells();
+  await Promise.all([loadReports(), loadWords()]);
 }
 
 function renderStats(){
@@ -780,6 +807,80 @@ function renderRequests(){
   });
   $("requests").querySelectorAll("[data-resend]").forEach(b => b.onclick = async () => { b.disabled = true; await sendInvite(b.dataset.resend); });
 }
+// Crew reports and blocked words
+const REASON = { harassment:"Harassment", name:"Name", spam:"Spam", other:"Other" };
+let reports=[], repErr="", repTab="open", sharedText={};
+const when = d => new Date(d).toLocaleString("en-GB", { day:"numeric", month:"short", hour:"numeric", minute:"2-digit", hour12:true });
+async function loadReports(){
+  const { data, error } = await sb.rpc("admin_crew_reports", { p_status:"all" });
+  repErr = error ? error.message : ""; reports = data || [];
+  const ids = [...new Set(reports.filter(r => r.status==="open").map(r => r.reported))];
+  sharedText = {};
+  await Promise.all(ids.map(async id => { const r = await sb.rpc("admin_crew_shared_text", { p_user:id }); sharedText[id] = r.error ? null : r.data; }));
+  renderReports();
+}
+/** One card per suspended person: their newest report. */
+const suspendedNow = () => [...new Map([...reports].reverse().filter(r => r.suspended).map(r => [r.reported, r])).values()].reverse();
+function renderReports(){
+  const open = reports.filter(r => r.status==="open"), susp = suspendedNow();
+  $("repCnt").textContent = open.length; show("repCnt", open.length > 0);
+  $("repTop").textContent = open.length ? `${open.length} ${open.length===1 ? "report" : "reports"} to look at` : ""; show("repTop", open.length > 0);
+  const tabs = [["open","Open",open.length],["suspended","Suspended",susp.length],["all","All",reports.length]];
+  $("repTabs").innerHTML = tabs.map(([k,l,n]) => `<button class="${repTab===k?"on":""}" aria-pressed="${repTab===k}" data-pt="${k}">${l} (${n})</button>`).join("");
+  $("repTabs").querySelectorAll("[data-pt]").forEach(b => b.onclick = () => { repTab = b.dataset.pt; renderReports(); });
+  const byId = Object.fromEntries(users.map(u => [u.id, u]));
+  const rows = repTab==="open" ? open : repTab==="suspended" ? susp : reports;
+  $("reports").innerHTML = repErr ? `<p class="err">Couldn't load reports: ${esc(repErr)}</p>` : rows.map(r => {
+    const by = byId[r.reporter], name = r.current_name || r.reported_name || "No crew name", isOpen = r.status==="open", list = sharedText[r.reported];
+    const facts = [r.times_reported===1 ? "First report" : `${r.times_reported} reports in total`];
+    if(r.reported_name && r.current_name && r.reported_name !== r.current_name) facts.push(`Was called "${r.reported_name}" then`);
+    if(!r.current_name) facts.push("Has left the crew");
+    const seen = !isOpen ? "" : list === null ? `<p class="small err">Couldn't load what they've shared.</p>`
+      : list && list.length ? `<div class="shared"><p class="small">What others can see from them</p>${list.slice(0,5).map(t => `<div><span>${esc(t.words)}</span><span class="small">${esc(t.kind)}, ${when(t.at).split(",")[0]}</span></div>`).join("")}${list.length>5 ? `<p class="small">and ${list.length-5} more</p>` : ""}</div>`
+      : `<p class="small">Nothing shared right now.</p>`;
+    const state = isOpen ? "" : `<p class="small">${r.status==="dismissed" ? "Dismissed" : r.suspended ? "Closed by suspending" : "Suspended then, back in now"}</p>`;
+    const acts = isOpen ? `<button data-dis="${r.id}">Dismiss</button>` + (r.suspended ? "" : `<button class="danger" data-sus="${r.id}">Suspend</button>`) : "";
+    const back = r.suspended && repTab!=="open" ? `<button data-back="${r.reported}">Let them back in</button>` : "";
+    return `<div class="rep"><h3><span>${esc(name)}</span><span class="pill paid">${esc(REASON[r.reason]||r.reason)}</span></h3>
+      <p class="small">${esc(byId[r.reported]?.email || "")}</p>
+      <p class="small">Reported by ${esc(by ? by.display_name || by.email : "someone who has left")}, ${when(r.created_at)}</p>
+      <p class="small">${facts.map(esc).join(". ")}.</p>
+      ${r.note ? `<p class="note">${esc(r.note)}</p>` : `<p class="small">No note.</p>`}${seen}${state}
+      ${acts || back ? `<div class="acts">${acts}${back}</div>` : ""}</div>`; }).join("")
+    || `<p class="muted">${repTab==="open" ? "Nothing to look at." : repTab==="suspended" ? "Nobody is suspended." : "No reports yet."}</p>`;
+  const nameOf = id => { const r = reports.find(x => x.id===id || x.reported===id); return r ? r.current_name || r.reported_name || "this person" : "this person"; };
+  const act = (sel, key, ask, call, done) => $("reports").querySelectorAll(sel).forEach(b => b.onclick = async () => {
+    const id = b.dataset[key], who = nameOf(id);
+    if(ask && !confirm(ask(who))) return;
+    b.disabled = true;
+    const { data, error } = await call(id);
+    if(error || data === false){ b.disabled = false; toast(error ? error.message : "Already done"); return loadReports(); }
+    toast(done(who)); loadReports();
+  });
+  act("[data-dis]", "dis", null, id => sb.rpc("admin_crew_resolve", { p_report:id, p_action:"dismiss" }), () => "Report dismissed");
+  act("[data-sus]", "sus", w => `Suspend ${w}? They lose the crew and friends stop seeing them. Their account and workouts stay. You can let them back in later.`,
+    id => sb.rpc("admin_crew_resolve", { p_report:id, p_action:"suspend" }), w => `${w} is suspended`);
+  act("[data-back]", "back", w => `Let ${w} back into the crew?`, id => sb.rpc("admin_crew_unsuspend", { p_user:id }), w => `${w} is back in`);
+}
+async function loadWords(){
+  const { data, error } = await sb.rpc("admin_crew_words");
+  $("words").innerHTML = error ? `<p class="err">Couldn't load the list: ${esc(error.message)}</p>`
+    : (data||[]).map(w => `<button data-w="${esc(w)}" aria-label="Remove ${esc(w)}">${esc(w)} ✕</button>`).join("") || `<p class="muted">No blocked words.</p>`;
+  $("words").querySelectorAll("[data-w]").forEach(b => b.onclick = async () => {
+    if(!confirm(`Allow "${b.dataset.w}" again?`)) return;
+    const { error } = await sb.rpc("admin_crew_word", { p_word:b.dataset.w, p_blocked:false });
+    toast(error ? error.message : `"${b.dataset.w}" is allowed again`); loadWords();
+  });
+}
+$("wordForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const w = $("wordNew").value.trim().toLowerCase().replace(/\s+/g, " ");
+  if(w.length < 2) return toast("Use at least 2 letters");
+  const { error } = await sb.rpc("admin_crew_word", { p_word:w, p_blocked:true });
+  if(error) return toast(error.message);
+  $("wordNew").value = ""; toast(`"${w}" is blocked`); loadWords();
+});
+
 async function saveRequests(){
   const cap = Math.max(0, Math.min(1000, parseInt($("reqCap").value, 10) || 0));
   const { error } = await sb.rpc("admin_set_requests", { p_open: $("requestsOpen").checked, p_cap: cap });
